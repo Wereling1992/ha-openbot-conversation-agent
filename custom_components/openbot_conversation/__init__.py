@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 from dataclasses import dataclass
 
 import homeassistant.helpers.config_validation as cv
@@ -28,10 +30,21 @@ SERVICE_SCHEMA = vol.Schema({vol.Required(ATTR_ENTRY_ID): cv.string})
 
 @dataclass(slots=True)
 class OpenBotRuntime:
-    """Per-entry client and session store."""
+    """Per-entry client, session store and single deferred poll task."""
 
     client: OpenBotMCPClient
     store: SessionStore
+    defer_task: asyncio.Task[None] | None = None
+
+
+async def _async_cancel_deferred(runtime: OpenBotRuntime) -> None:
+    """Stop the background poll job for an entry, if one is running."""
+    task = runtime.defer_task
+    runtime.defer_task = None
+    if task is not None and not task.done():
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -51,6 +64,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:
         runtime: OpenBotRuntime = hass.data[DOMAIN].pop(entry.entry_id)
+        await _async_cancel_deferred(runtime)
         await runtime.store.async_flush()
         await runtime.client.async_close()
         if not hass.data[DOMAIN]:
@@ -71,6 +85,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
         sessions = runtime.store.sessions_for_entry(entry_id)
         if not sessions:
             return
+        await _async_cancel_deferred(runtime)
         for conversation_id, record in sessions:
             try:
                 await runtime.client.async_close_task(record.task_ref)

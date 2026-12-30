@@ -52,5 +52,25 @@
         }
       }
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "OpenBot Conversation options",
+        "description": "Change the agent, grace period, holding phrase or fallback satellite. Saving reloads the integration.",
+        "data": {
+          "agent_id": "Agent",
+          "grace_period": "Grace period (seconds)",
+          "holding_phrase": "Holding phrase",
+          "fallback_satellite": "Fallback satellite"
+        },
+        "data_description": {
+          "agent_id": "OpenBot agent that answers your voice requests.",
+          "grace_period": "How long to wait for an answer before saying the holding phrase (3 to 60 seconds).",
+          "holding_phrase": "What to say while OpenBot is still working. Leave empty for the built-in phrase.",
+          "fallback_satellite": "Assist satellite to announce late answers on when the request has no satellite. Leave empty for none."
+        }
+      }
+    }
   }
 }

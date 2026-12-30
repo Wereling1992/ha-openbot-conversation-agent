@@ -14,11 +14,13 @@ CONF_API_KEY: Final = "api_key"
 CONF_AGENT_ID: Final = "agent_id"
 CONF_GRACE_PERIOD: Final = "grace_period"
 CONF_HOLDING_PHRASE: Final = "holding_phrase"
+CONF_FALLBACK_SATELLITE: Final = "fallback_satellite"
 
 DEFAULT_GRACE_PERIOD: Final = 10
 MIN_GRACE_PERIOD: Final = 3
 MAX_GRACE_PERIOD: Final = 60
 DEFAULT_HOLDING_PHRASE: Final = "我睇下，完成後話你知。"
+DEFAULT_LANGUAGE: Final = "zh-HK"
 
 # Session storage (.storage key + version, PLAN section 10)
 STORAGE_KEY: Final = "openbot_conversation"
@@ -29,7 +31,7 @@ STORAGE_SAVE_DELAY: Final = 5
 # MCP Streamable HTTP. Header names live here only (PLAN section 9).
 MCP_PROTOCOL_VERSION: Final = "2025-11-25"
 MCP_CLIENT_NAME: Final = "openbot-conversation"
-MCP_CLIENT_VERSION: Final = "0.1.0"
+MCP_CLIENT_VERSION: Final = "0.2.0"
 MCP_ACCEPT: Final = "application/json, text/event-stream"
 HEADER_SESSION_ID: Final = "Mcp-Session-Id"
 HEADER_PROTOCOL_VERSION: Final = "MCP-Protocol-Version"
@@ -40,6 +42,10 @@ HTTP_TIMEOUT: Final = 45
 WAIT_FOR_TASK_SECONDS: Final = 25
 POLL_INTERVAL: Final = 5
 POLL_BUDGET_SECONDS: Final = 3600
+
+# Background announce (Phase 3)
+ASSIST_SATELLITE_DOMAIN: Final = "assist_satellite"
+SERVICE_ANNOUNCE: Final = "announce"
 
 # MCP tools
 TOOL_LIST_AGENTS: Final = "list_agents"
@@ -74,3 +80,4 @@ SPEECH_TASK_FAILED: Final = "OpenBot 個任務未能完成"
 SPEECH_NOT_FOUND: Final = "OpenBot 搵唔到個 agent 或者 task，請檢查設定"
 SPEECH_ACCESS_DENIED: Final = "OpenBot 冇權限做呢個動作，請檢查 MCP access 設定"
 SPEECH_UNKNOWN_ERROR: Final = "OpenBot 暫時未能回覆，請稍後再試"
+SPEECH_TIMEOUT_ANNOUNCE: Final = "OpenBot 仲未答完，請去 OpenBot 對話入面睇下"

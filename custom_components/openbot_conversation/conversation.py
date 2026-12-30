@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
+from typing import Any
 from uuid import uuid4
 
 from homeassistant.components.conversation import ConversationEntity, ConversationInput
@@ -16,68 +18,25 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.intent import IntentResponse
 
 from . import OpenBotRuntime
-from .client import (
-    MCPAuthError,
-    MCPConnectionError,
-    MCPEmptyReplyError,
-    MCPError,
-    MCPRateLimitError,
-    MCPToolError,
-    MCPUnavailableError,
-)
+from .announce import DeferredPoll, resolve_satellite_id
+from .client import MCPError, MCPToolError
 from .const import (
     CONF_AGENT_ID,
+    CONF_FALLBACK_SATELLITE,
+    CONF_GRACE_PERIOD,
     CONF_HOLDING_PHRASE,
+    DEFAULT_GRACE_PERIOD,
     DEFAULT_HOLDING_PHRASE,
+    DEFAULT_LANGUAGE,
     DOMAIN,
-    FAILED_STATES,
-    RUNNING_STATES,
-    SPEECH_ACCESS_DENIED,
-    SPEECH_AUTH_ERROR,
-    SPEECH_BUDGET,
-    SPEECH_BUSY,
-    SPEECH_CONNECTION_ERROR,
     SPEECH_EMPTY_REPLY,
-    SPEECH_NOT_FOUND,
     SPEECH_OUTCOME_UNKNOWN,
-    SPEECH_PROVIDER_UNAVAILABLE,
-    SPEECH_RATE_LIMIT,
-    SPEECH_TASK_FAILED,
-    SPEECH_UNAVAILABLE,
     SPEECH_UNKNOWN_ERROR,
-    SPEECH_WAITING_FOR_PERSON,
-    STATE_COMPLETED,
-    STATE_WAITING_FOR_PERSON,
     WAIT_FOR_TASK_SECONDS,
 )
+from .speech import speech_for_error, speech_for_result
 
 _LOGGER = logging.getLogger(__name__)
-
-
-def _speech_for_error(err: MCPError) -> str:
-    """Map a client error to a spoken reply (PLAN section 12)."""
-    if isinstance(err, MCPAuthError):
-        return SPEECH_AUTH_ERROR
-    if isinstance(err, MCPRateLimitError):
-        return SPEECH_RATE_LIMIT
-    if isinstance(err, MCPUnavailableError):
-        return SPEECH_UNAVAILABLE
-    if isinstance(err, MCPEmptyReplyError):
-        return SPEECH_EMPTY_REPLY
-    if isinstance(err, MCPConnectionError):
-        return SPEECH_CONNECTION_ERROR
-    if isinstance(err, MCPToolError):
-        return {
-            "provider_unavailable": SPEECH_PROVIDER_UNAVAILABLE,
-            "rate_limited": SPEECH_RATE_LIMIT,
-            "concurrency_limited": SPEECH_BUSY,
-            "budget_limited": SPEECH_BUDGET,
-            "outcome_unknown": SPEECH_OUTCOME_UNKNOWN,
-            "waiting_for_person": SPEECH_WAITING_FOR_PERSON,
-            "not_found": SPEECH_NOT_FOUND,
-            "access_denied": SPEECH_ACCESS_DENIED,
-        }.get(err.code, SPEECH_UNKNOWN_ERROR)
-    return SPEECH_UNKNOWN_ERROR
 
 
 async def async_setup_entry(
@@ -101,8 +60,6 @@ class OpenBotConversationEntity(ConversationEntity):
         """Initialise the entity from its config entry."""
         self._entry = entry
         self._runtime = runtime
-        self._agent_id: str = entry.data[CONF_AGENT_ID]
-        self._holding_phrase: str = entry.data.get(CONF_HOLDING_PHRASE) or DEFAULT_HOLDING_PHRASE
         self._attr_name = f"{DOMAIN}_{entry.title}"
         self._attr_unique_id = entry.entry_id
 
@@ -111,16 +68,28 @@ class OpenBotConversationEntity(ConversationEntity):
         """Return all languages (MATCH_ALL)."""
         return MATCH_ALL
 
+    def _option(self, key: str, default: Any = None) -> Any:
+        """Return options value, falling back to config entry data."""
+        return self._entry.options.get(key, self._entry.data.get(key, default))
+
+    def _grace_period(self) -> float:
+        """Seconds to wait for an answer before deferring to the background."""
+        return float(self._option(CONF_GRACE_PERIOD, DEFAULT_GRACE_PERIOD))
+
+    def _holding_phrase(self) -> str:
+        """Phrase spoken while the task keeps running in the background."""
+        return str(self._option(CONF_HOLDING_PHRASE) or "").strip() or DEFAULT_HOLDING_PHRASE
+
     async def _async_handle_message(
         self,
         user_input: ConversationInput,
         chat_log: ChatLog,
     ) -> ConversationResult:
         """Send the sentence to OpenBot and return the spoken reply."""
-        language = user_input.language or "zh-HK"
+        language = user_input.language or DEFAULT_LANGUAGE
         conversation_id = user_input.conversation_id or uuid4().hex
         try:
-            speech = await self._async_answer(conversation_id, user_input.text)
+            speech = await self._async_answer(conversation_id, user_input)
         except Exception:  # noqa: BLE001
             _LOGGER.exception("Unexpected error while handling an OpenBot message")
             speech = SPEECH_UNKNOWN_ERROR
@@ -132,12 +101,13 @@ class OpenBotConversationEntity(ConversationEntity):
             continue_conversation=False,
         )
 
-    async def _async_answer(self, conversation_id: str, text: str) -> str:
+    async def _async_answer(self, conversation_id: str, user_input: ConversationInput) -> str:
         """Start or continue the OpenBot task for this conversation."""
         client = self._runtime.client
         store = self._runtime.store
         record = store.get(conversation_id)
         request_id = uuid4().hex
+        text = user_input.text
 
         try:
             if record is not None:
@@ -148,16 +118,18 @@ class OpenBotConversationEntity(ConversationEntity):
                         # taskRef expired or closed in OpenBot: start fresh work.
                         store.async_remove(conversation_id)
                         record = None
-                        reply = await client.async_start_task(self._agent_id, text, request_id)
+                        reply = await client.async_start_task(
+                            self._option(CONF_AGENT_ID), text, request_id
+                        )
                     elif err.code == "outcome_unknown":
-                        return await self._async_outcome_unknown(record.receipt)
+                        return await self._async_outcome_unknown(record.receipt, user_input)
                     else:
                         raise
             else:
-                reply = await client.async_start_task(self._agent_id, text, request_id)
+                reply = await client.async_start_task(self._option(CONF_AGENT_ID), text, request_id)
         except MCPError as err:
             _LOGGER.warning("OpenBot message failed: %s", err)
-            return _speech_for_error(err)
+            return speech_for_error(err)
 
         task_ref = reply.get("taskRef")
         receipt = reply.get("receipt")
@@ -176,40 +148,79 @@ class OpenBotConversationEntity(ConversationEntity):
             receipt,
             entry_id=self._entry.entry_id,
         )
-        return await self._async_wait_for_answer(receipt)
+        return await self._async_wait_for_answer(receipt, user_input)
 
-    async def _async_outcome_unknown(self, previous_receipt: str) -> str:
+    async def _async_outcome_unknown(
+        self, previous_receipt: str, user_input: ConversationInput
+    ) -> str:
         """Check the previous receipt before deciding what to do (PLAN 9)."""
         try:
             result = await self._runtime.client.async_get_task_result(previous_receipt)
         except MCPError as err:
             _LOGGER.warning("OpenBot get_task_result failed: %s", err)
-            return _speech_for_error(err)
-        if result.get("state") in RUNNING_STATES:
-            return await self._async_wait_for_answer(previous_receipt)
+            return speech_for_error(err)
+        if speech_for_result(result) is None:
+            return await self._async_wait_for_answer(previous_receipt, user_input)
         return SPEECH_OUTCOME_UNKNOWN
 
-    async def _async_wait_for_answer(self, receipt: str) -> str:
-        """Wait up to 25 seconds for the task result, then answer or hold."""
-        try:
-            result = await self._runtime.client.async_wait_for_task(receipt, WAIT_FOR_TASK_SECONDS)
-        except MCPError as err:
-            _LOGGER.warning("OpenBot wait_for_task failed: %s", err)
-            return _speech_for_error(err)
+    async def _async_wait_for_answer(
+        self, receipt: str, user_input: ConversationInput | None = None
+    ) -> str:
+        """Wait up to the grace period, then defer to background polling (PLAN 11)."""
+        grace = self._grace_period()
+        wait_task = asyncio.ensure_future(
+            self._runtime.client.async_wait_for_task(receipt, WAIT_FOR_TASK_SECONDS)
+        )
+        done, _ = await asyncio.wait({wait_task}, timeout=grace)
 
-        state = result.get("state")
-        answer = result.get("answer")
-        if state == STATE_COMPLETED:
-            if isinstance(answer, str) and answer.strip():
-                return answer.strip()
-            return SPEECH_EMPTY_REPLY
-        if state == STATE_WAITING_FOR_PERSON:
-            return SPEECH_WAITING_FOR_PERSON
-        if state in FAILED_STATES:
-            return SPEECH_TASK_FAILED
-        if state in RUNNING_STATES:
-            # Phase 3 will defer with a background poll and announce instead.
-            _LOGGER.info("OpenBot task still %s after wait; replying holding phrase", state)
-            return self._holding_phrase
-        _LOGGER.warning("OpenBot returned an unknown task state: %s", state)
-        return SPEECH_EMPTY_REPLY
+        result: dict[str, Any] | None = None
+        if done:
+            try:
+                result = wait_task.result()
+            except MCPError as err:
+                _LOGGER.warning("OpenBot wait_for_task failed: %s", err)
+                return speech_for_error(err)
+            speech = speech_for_result(result)
+            if speech is not None:
+                return speech
+            _LOGGER.info("OpenBot task still running after wait_for_task; deferring")
+
+        # Grace period elapsed (or wait_for_task returned "still running"):
+        # hand the pending wait to the background job and say the holding phrase.
+        if not self._defer(receipt, user_input, None if done else wait_task):
+            if not done:
+                wait_task.cancel()
+            return self._holding_phrase()
+        return self._holding_phrase()
+
+    def _defer(
+        self,
+        receipt: str,
+        user_input: ConversationInput | None,
+        pending_wait: asyncio.Future[dict[str, Any]] | None,
+    ) -> bool:
+        """Start the single per-entry background poll for a deferred answer."""
+        satellite_id = resolve_satellite_id(
+            self.hass,
+            user_input.satellite_id if user_input else None,
+            user_input.device_id if user_input else None,
+            self._option(CONF_FALLBACK_SATELLITE) or None,
+        )
+        if satellite_id is None:
+            _LOGGER.warning("No assist_satellite available; cannot defer and announce")
+            return False
+        runtime = self._runtime
+        if runtime.defer_task is not None and not runtime.defer_task.done():
+            # D6: at most one deferred job per entry; the newest turn wins.
+            runtime.defer_task.cancel()
+        job = DeferredPoll(
+            self.hass,
+            runtime.client,
+            receipt,
+            satellite_id,
+            pending_wait=pending_wait,
+        )
+        runtime.defer_task = self.hass.async_create_background_task(
+            job.async_run(), f"{DOMAIN}_deferred_poll"
+        )
+        return True

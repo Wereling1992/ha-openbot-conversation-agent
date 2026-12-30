@@ -8,7 +8,7 @@ from urllib.parse import urlparse
 
 import voluptuous as vol
 from homeassistant import config_entries
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
     TextSelector,
@@ -80,6 +80,16 @@ class OpenBotConversationConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self._user_data: dict[str, Any] = {}
         self._agents: dict[str, str] = {}
         self._agent_id: str | None = None
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(
+        config_entry: config_entries.ConfigEntry,
+    ) -> config_entries.OptionsFlow:
+        """Return the options flow for an existing entry."""
+        from .options_flow import OpenBotConversationOptionsFlow
+
+        return OpenBotConversationOptionsFlow()
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
