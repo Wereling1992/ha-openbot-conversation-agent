@@ -1,0 +1,15 @@
+close_task:
+  name: Close OpenBot task
+  description: >-
+    Close the OpenBot task linked to the conversations of one config entry.
+    The task is stopped and closed in OpenBot and the plugin forgets its local
+    task references. This affects the whole task in OpenBot, including
+    messages added there by a person.
+  fields:
+    entry_id:
+      name: Config entry
+      description: The OpenBot Conversation config entry whose task should be closed.
+      required: true
+      selector:
+        config_entry:
+          integration: openbot_conversation

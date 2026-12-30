@@ -1,0 +1,56 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "OpenBot Conversation",
+        "description": "Enter the OpenBot public HTTPS MCP URL and the API key of an MCP access grant. The key is stored only in this config entry.",
+        "data": {
+          "name": "Name",
+          "mcp_url": "MCP URL",
+          "api_key": "API key",
+          "grace_period": "Grace period (seconds)",
+          "holding_phrase": "Holding phrase"
+        },
+        "data_description": {
+          "name": "Display name for this OpenBot connection, for example OpenBot Kitchen.",
+          "mcp_url": "OpenBot public HTTPS MCP address, starting with https:// and without a query string.",
+          "api_key": "Long-lived bearer API key from the OpenBot MCP access grant. Create a workspace-only agent with Computer Use off.",
+          "grace_period": "How long to wait for an answer before saying the holding phrase (3 to 60 seconds, default 10).",
+          "holding_phrase": "What to say while OpenBot is still working. Leave empty for the built-in phrase."
+        }
+      },
+      "agent": {
+        "title": "Choose an agent",
+        "description": "Pick the OpenBot agent that answers your voice requests.",
+        "data": {
+          "agent_id": "Agent"
+        }
+      },
+      "agent_manual": {
+        "title": "Enter an agent ID",
+        "description": "The MCP connection did not return any agents for the list. Enter the agent ID manually, for example agent-01234567-89ab-cdef-0123-456789abcdef.",
+        "data": {
+          "agent_id": "Agent ID"
+        }
+      }
+    },
+    "error": {
+      "invalid_url": "Enter a public HTTPS URL without a query string or fragment.",
+      "invalid_auth": "OpenBot rejected the API key or the MCP access grant.",
+      "cannot_connect": "Could not connect to OpenBot. Check the MCP URL and your network.",
+      "unknown": "Unexpected error. Check the Home Assistant log."
+    }
+  },
+  "services": {
+    "close_task": {
+      "name": "Close OpenBot task",
+      "description": "Stops and closes the OpenBot task linked to this config entry's conversations.",
+      "fields": {
+        "entry_id": {
+          "name": "Config entry",
+          "description": "The OpenBot Conversation config entry whose task should be closed."
+        }
+      }
+    }
+  }
+}
