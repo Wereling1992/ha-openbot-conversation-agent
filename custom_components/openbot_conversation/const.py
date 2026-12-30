@@ -31,7 +31,7 @@ STORAGE_SAVE_DELAY: Final = 5
 # MCP Streamable HTTP. Header names live here only (PLAN section 9).
 MCP_PROTOCOL_VERSION: Final = "2025-11-25"
 MCP_CLIENT_NAME: Final = "openbot-conversation"
-MCP_CLIENT_VERSION: Final = "0.2.0"
+MCP_CLIENT_VERSION: Final = "0.2.1"
 MCP_ACCEPT: Final = "application/json, text/event-stream"
 HEADER_SESSION_ID: Final = "Mcp-Session-Id"
 HEADER_PROTOCOL_VERSION: Final = "MCP-Protocol-Version"

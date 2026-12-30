@@ -30,6 +30,7 @@ class MockMCPServer:
         self.requests: list[tuple[dict[str, Any], Any]] = []
         self.initialize_count = 0
         self.default_session_id = "sess-1"
+        self.stateless = False
         self.override = None
 
     def default_response(
@@ -40,6 +41,9 @@ class MockMCPServer:
         if method == "initialize":
             self.initialize_count += 1
             session_id = self.default_session_id or f"sess-{self.initialize_count}"
+            headers = {"Content-Type": "application/json"}
+            if not self.stateless:
+                headers["Mcp-Session-Id"] = session_id
             return (
                 200,
                 {
@@ -51,7 +55,7 @@ class MockMCPServer:
                         "serverInfo": {"name": "openbot", "version": "test"},
                     },
                 },
-                {"Mcp-Session-Id": session_id, "Content-Type": "application/json"},
+                headers,
             )
         if method == "notifications/initialized":
             return 202, None, {}

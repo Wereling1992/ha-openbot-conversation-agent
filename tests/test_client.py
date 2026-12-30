@@ -195,22 +195,47 @@ async def test_auth_errors_not_retried(mcp_server, http_session, status) -> None
     assert sleeps == []
 
 
-async def test_missing_session_header_is_connection_error(mcp_server, http_session) -> None:
-    """Initialize reply without Mcp-Session-Id is rejected."""
+async def test_stateless_server_without_session_header(mcp_server, http_session) -> None:
+    """A stateless relay that omits Mcp-Session-Id still works (real OpenBot local relay)."""
+    mcp_server.stateless = True
+    client, _ = _make_client(http_session, mcp_server)
+
+    agents = await client.async_list_agents()
+    await client.async_get_task_result("rcpt-1")
+
+    assert agents[0]["id"] == "agent-1"
+    assert client.session_id is None
+    assert mcp_server.initialize_count == 1
+    methods = [req[0].get("method") for req in mcp_server.requests]
+    assert methods == [
+        "initialize",
+        "notifications/initialized",
+        "tools/call",
+        "tools/call",
+    ]
+    for _payload, headers in mcp_server.requests[2:]:
+        assert HEADER_SESSION_ID not in headers
+        assert headers["Authorization"] == f"Bearer {API_KEY}"
+
+
+async def test_stateless_server_reinitializes_after_404(mcp_server, http_session) -> None:
+    """A 404 on a stateless server clears state, re-initializes and retries once."""
+    mcp_server.stateless = True
+    client, _ = _make_client(http_session, mcp_server)
+    calls = {"n": 0}
 
     async def override(payload, headers):
-        if payload.get("method") == "initialize":
-            return (
-                200,
-                {"jsonrpc": "2.0", "id": payload["id"], "result": {}},
-                {"Content-Type": "application/json"},
-            )
+        if payload.get("method") == "tools/call":
+            calls["n"] += 1
+            if calls["n"] == 1:
+                return 404, None, {}
         return None
 
     mcp_server.override = override
-    client, _ = _make_client(http_session, mcp_server)
-    with pytest.raises(MCPConnectionError):
-        await client.async_list_agents()
+    result = await client.async_start_task("agent-1", "hi", "req-1")
+    assert result["taskRef"] == "task-1"
+    assert mcp_server.initialize_count == 2
+    assert calls["n"] == 2
 
 
 async def test_tool_is_error_becomes_tool_error(mcp_server, http_session) -> None:

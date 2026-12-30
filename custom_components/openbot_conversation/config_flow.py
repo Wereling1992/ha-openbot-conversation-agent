@@ -41,11 +41,20 @@ from .const import (
 _LOGGER = logging.getLogger(__name__)
 
 
+LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+
+
 def validate_mcp_url(value: str) -> str:
-    """Return the cleaned URL or raise ValueError for an invalid one."""
+    """Return the cleaned URL or raise ValueError for an invalid one.
+
+    Public endpoints must be https. A local relay on loopback may use http
+    (the real OpenBot local relay is http://127.0.0.1:<port>/mcp).
+    """
     url = value.strip()
     parsed = urlparse(url)
-    if parsed.scheme != "https" or not parsed.netloc or parsed.query or parsed.fragment:
+    host = (parsed.hostname or "").lower()
+    scheme_ok = parsed.scheme == "https" or (parsed.scheme == "http" and host in LOOPBACK_HOSTS)
+    if not scheme_ok or not parsed.netloc or parsed.query or parsed.fragment:
         raise ValueError("invalid_url")
     return url
 

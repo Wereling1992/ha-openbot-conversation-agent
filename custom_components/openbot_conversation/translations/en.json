@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "OpenBot Conversation",
-        "description": "Enter the OpenBot public HTTPS MCP URL and the API key of an MCP access grant. The key is stored only in this config entry.",
+        "description": "Enter the OpenBot MCP URL and the API key of an MCP access grant. Use https:// for a public endpoint, or http://127.0.0.1:<port>/mcp for a local relay. The key is stored only in this config entry.",
         "data": {
           "name": "Name",
           "mcp_url": "MCP URL",
@@ -13,7 +13,7 @@
         },
         "data_description": {
           "name": "Display name for this OpenBot connection, for example OpenBot Kitchen.",
-          "mcp_url": "OpenBot public HTTPS MCP address, starting with https:// and without a query string.",
+          "mcp_url": "OpenBot MCP address: https:// for public endpoints (no query string), or http://127.0.0.1:<port>/mcp / http://localhost:<port>/mcp for a local relay.",
           "api_key": "Long-lived bearer API key from the OpenBot MCP access grant. Create a workspace-only agent with Computer Use off.",
           "grace_period": "How long to wait for an answer before saying the holding phrase (3 to 60 seconds, default 10).",
           "holding_phrase": "What to say while OpenBot is still working. Leave empty for the built-in phrase."

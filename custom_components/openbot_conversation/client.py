@@ -130,6 +130,7 @@ class OpenBotMCPClient:
         self._backoff_base = backoff_base
         self._sleep = sleep
         self._session_id: str | None = None
+        self._initialized = False
         self._init_lock = asyncio.Lock()
         self._next_id = 0
 
@@ -141,6 +142,7 @@ class OpenBotMCPClient:
     async def async_close(self) -> None:
         """Forget the MCP session id. The HTTP session belongs to the caller."""
         self._session_id = None
+        self._initialized = False
 
     def _rpc_id(self) -> int:
         self._next_id += 1
@@ -201,6 +203,7 @@ class OpenBotMCPClient:
             if status == 404 and allow_reinit and not reinitialized:
                 # Session expired: clear it, initialize again, retry once.
                 self._session_id = None
+                self._initialized = False
                 await self._async_initialize()
                 reinitialized = True
                 continue
@@ -243,10 +246,8 @@ class OpenBotMCPClient:
                     str(error.get("code", "initialize_failed")),
                     str(error.get("message", "")),
                 )
-            session_id = headers.get(HEADER_SESSION_ID)
-            if not session_id:
-                raise MCPConnectionError("Missing Mcp-Session-Id header")
-            self._session_id = session_id
+            # Servers may be stateless and omit Mcp-Session-Id; keep working without one.
+            self._session_id = headers.get(HEADER_SESSION_ID) or None
             notification = {
                 "jsonrpc": "2.0",
                 "method": "notifications/initialized",
@@ -258,6 +259,7 @@ class OpenBotMCPClient:
             if status >= 400:
                 self._session_id = None
                 raise MCPConnectionError(f"Initialized notification HTTP {status}")
+            self._initialized = True
 
     async def _async_post_notification(
         self, payload: dict[str, Any]
@@ -274,8 +276,8 @@ class OpenBotMCPClient:
         raise last_error
 
     async def async_ensure_session(self) -> None:
-        """Run the initialize handshake when there is no session yet."""
-        if self._session_id is None:
+        """Run the initialize handshake when it has not succeeded yet."""
+        if not self._initialized:
             await self._async_initialize()
 
     async def async_call_tool(self, name: str, arguments: dict[str, Any]) -> dict[str, Any]:

@@ -108,6 +108,23 @@ async def test_custom_holding_phrase_and_grace_kept(hass) -> None:
 
 
 @pytest.mark.parametrize(
+    "good_url",
+    [
+        "https://openbot.example.test/mcp",
+        "http://127.0.0.1:28418/mcp",
+        "http://localhost:28418/mcp",
+        "http://[::1]:28418/mcp",
+        "  http://127.0.0.1:28418/mcp  ",
+    ],
+)
+def test_validate_mcp_url_accepts_https_and_loopback_http(good_url) -> None:
+    """Public endpoints need https; a loopback relay may use http."""
+    from custom_components.openbot_conversation.config_flow import validate_mcp_url
+
+    assert validate_mcp_url(good_url) == good_url.strip()
+
+
+@pytest.mark.parametrize(
     "bad_url",
     [
         "http://openbot.example.test/mcp",
@@ -115,6 +132,9 @@ async def test_custom_holding_phrase_and_grace_kept(hass) -> None:
         "https://openbot.example.test/mcp#frag",
         "not a url",
         "https:///mcp",
+        "http://192.168.1.10:28418/mcp",
+        "http://127.0.0.1.evil.example/mcp",
+        "ftp://127.0.0.1/mcp",
     ],
 )
 async def test_invalid_url_rejected(hass, bad_url) -> None:
