@@ -6,7 +6,7 @@
 
 - 純 Streamable HTTP 打 JSON-RPC 2.0（`initialize` handshake → `tools/call`），唔使 OAuth、唔使 `mcp-proxy`、唔使自建 Wyoming STT/TTS。
 - 一個 config entry 對應一個 OpenBot agent；可以加多過一個 entry（例如廚房一個、書房一個）。
-- 對應版本：`0.2.1`（非官方整合）。
+- 對應版本：`0.1.0`（非官方整合）。
 
 ---
 
