@@ -1,136 +1,197 @@
-# OpenBot Conversation（Home Assistant 自訂整合）
+# OpenBot Conversation
 
-> **純問答，唔操控 HA 設備。** 呢個整合只會將你講嘅嘢送去 OpenBot MCP agent，再將答案講返出嚟；佢唔會開燈、唔會改 HA 設定、亦唔會帶任何 host MCP server 或 Computer Use。
+A Home Assistant custom integration that sends what you say to an OpenBot MCP agent and speaks the answer back, so you can ask OpenBot a question through any Assist satellite, Assist box or the phone app.
 
-對住 Home Assistant 嘅 Voice Satellite、Assist box 或者手機 app 講一句，由 **OpenBot MCP agent** 答你：答案快就即刻講，慢就有 grace period 講句 holding phrase 安撫你，OpenBot 做完之後喺返原本部 satellite 主動播報。
+[![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://github.com/hacs/integration)
+[![GitHub Release](https://img.shields.io/github/v/release/Wereling1992/ha-openbot-conversation-agent)](https://github.com/Wereling1992/ha-openbot-conversation-agent/releases)
+[![License](https://img.shields.io/github/license/Wereling1992/ha-openbot-conversation-agent.svg)](LICENSE)
 
-- 純 Streamable HTTP 打 JSON-RPC 2.0（`initialize` handshake → `tools/call`），唔使 OAuth、唔使 `mcp-proxy`、唔使自建 Wyoming STT/TTS。
-- 一個 config entry 對應一個 OpenBot agent；可以加多過一個 entry（例如廚房一個、書房一個）。
-- 對應版本：`0.1.0`（非官方整合）。
+- **Data source:** your own OpenBot agent, over the MCP Streamable HTTP endpoint with JSON-RPC 2.0
+- **Minimum Home Assistant version:** 2025.4.0
+- **Runs with:** Home Assistant, set up from the UI (no YAML)
 
----
+Documentation is also available in [繁體中文](README.zh-HK.md).
 
-## 1. 同現有方案有咩唔同
+## Features
 
-| 方案 | 做法 | 啱咩人 |
-|---|---|---|
-| **本整合（OpenBot Conversation）** | HA `ConversationEntity` 直接經 MCP 問 OpenBot；有 grace period、背景輪詢同 `assist_satellite.announce` 播報；HACS 裝完喺 HA UI 設定 | 想用返現成 HA Voice Satellite／Assist／手機 app，唔想砌硬件或自建 server |
-| 官方 HA `mcp` 整合 | 將 HA 嘅工具暴露畀 MCP 客戶端用（HA 做被呼叫嗰邊），唔係一個由 OpenBot 答問題嘅對話 agent | 想畀 LLM 客戶端操控 HA 實體 |
-| `openbot-voice-charm`（ESP32 橋） | 實測打通咗 OpenBot JSON-RPC，但要自己砌 ESP32 硬件橋，唔經 HA 對話層 | 想玩 ESP32 硬件、唔用 HA Assist |
-| `wyoming-openclaw` | 行 Wyoming 協議路線，要另設 Wyoming 服務 | 已經行緊 Wyoming pipeline 嘅進階玩家 |
+- **One agent, one conversation entity**: each config entry maps to one OpenBot agent, so you can add a kitchen entry and a study entry and keep them apart.
+- **Answers arrive either way**: a fast answer is spoken straight away; a slow one gets a holding phrase, then the finished answer is announced on the same satellite in the background.
+- **No extra servers**: the integration talks to the MCP endpoint directly, so there is no OAuth dance, no `mcp-proxy` and no separate Wyoming speech server to run.
+- **Follow-up stays in context**: speaking again within five minutes continues the same OpenBot task instead of starting a new one.
+- **Adjustable patience**: the grace period is 3 to 60 seconds, and the holding phrase is yours to write.
+- **Read-only by design**: it answers questions and never touches your devices, because the entity has no control feature and will not turn on a light or unlock a door.
+- **Key stays local**: the API key lives in the config entry only and is never written to the log.
 
-> 上表只係一句概括各方案定位；其他專案嘅細節以佢哋自己文件為準。
+## Installation
 
----
+### HACS (Recommended)
 
-## 2. 前置條件
+1. Open **HACS** → **Integrations**
+2. Click the three dots (⋮) → **Custom repositories**
+3. Add the following repository and select category **Integration**:
+   ```
+   https://github.com/Wereling1992/ha-openbot-conversation-agent
+   ```
+4. Search for **OpenBot Conversation** and download it
+5. Restart Home Assistant
+6. Go to **Settings → Devices & Services → Add Integration** and search for **OpenBot Conversation**
 
-1. **OpenBot 入面開 MCP access grant**：OpenBot Settings → MCP access。揀一個 **workspace-only、冇 Computer Use** 嘅 agent；個 grant 只揀你需要嗰個（或幾個）agent。
-2. **API key**：開 grant 時攞到嘅長效 bearer key。呢條 key 只會存喺你部 HA 嘅 config entry 入面，唔好貼上網、唔好入 git、唔好貼截圖。
-3. **MCP URL**：
-   - 公開端點：`https://…/mcp`（一定要 https，唔可以有 query string 或者 `#` fragment）。
-   - **本機 relay**：如果你部 OpenBot 同 HA 喺同一部機，可以用佢個本地 relay，例如 `http://127.0.0.1:28418/mcp`（只限 `127.0.0.1`／`localhost`／`::1` 先可以用 http；其他主機一律要 https）。
-   - 本整合兩種都支援：有 `Mcp-Session-Id` 回傳嘅 server 會照用 session；本機 relay 呢類唔回 session header 嘅 stateless server 都照通（`initialize` → `notifications/initialized` → `tools/call`，之後每 call 直接帶 API key）。
-4. **HA 要行得通去 MCP URL**：如果部 HA 喺內網、URL 係公開端點，記得俾 HA 出到街（DNS／TLS 正常）。
+### Manual Installation
 
----
+1. Download the latest [Release](https://github.com/Wereling1992/ha-openbot-conversation-agent/releases)
+2. Copy the `custom_components/openbot_conversation` folder into your Home Assistant `config/custom_components/` directory
+3. Restart Home Assistant
+4. Add the integration from the UI
 
-## 3. 安裝
+## Configuration
 
-1. HACS → 右上角三點 → **Custom repositories**。
-2. 貼入 `https://github.com/Wereling1992/ha-openbot-conversation-agent`，類別揀 **Integration**，撳 Add。
-3. 喺 HACS 搵 **OpenBot Conversation**，安裝。
-4. 重啟 Home Assistant。
-5. **Settings → Devices & services → Add integration → OpenBot Conversation**，填：
-   - **Name**：顯示名，例如「OpenBot 廚房」（會變成 entity `conversation.openbot_conversation_廚房`）。
-   - **MCP URL**：見上面前置條件（公網 https，或本機 `http://127.0.0.1:<port>/mcp`）。
-   - **API key**：貼上 bearer key（password 欄，唔會顯示）。
-   - **Grace period (seconds)**：3–60 秒，預設 **10**。答得慢過呢個秒數就講 holding phrase 並轉背景等。
-   - **Holding phrase**：留空用內建「我睇下，完成後話你知。」。
-6. 撳 Submit 時會即場同 OpenBot 握手同攞 agent 清單：
-   - 成功 → 下一步用**下拉選單**揀 agent → 完成。
-   - 如果個 grant 嘅 `list_agents` 回空清單或者唔支援，會轉做**手動輸入 agent ID**（例如 `agent-01234567-89ab-cdef-0123-456789abcdef`）。
+Before you start, open OpenBot and create an **MCP access grant** under Settings → MCP access. Choose a workspace-only agent with Computer Use off, then copy the long-lived API key it gives you.
 
-### 選項（Options）
+Then go to **Settings → Devices & Services → Add Integration**, search for **OpenBot Conversation**, and fill in:
 
-入返個 integration → **Configure** 可以隨時改，唔使剷 entry：
+| Field | Meaning |
+|---|---|
+| Name | Display name for this connection, for example *OpenBot Kitchen*. It also becomes the entity ID. |
+| MCP URL | The OpenBot MCP address. Public endpoints need `https://` and cannot carry a query string or fragment. A local relay may use `http://127.0.0.1:<port>/mcp` or `http://localhost:<port>/mcp`. |
+| API key | The bearer key from your MCP access grant. |
+| Grace period (seconds) | How long to wait before saying the holding phrase. 3 to 60, default `10`. |
+| Holding phrase | What to say while OpenBot is still working. Leave empty for the built-in phrase. |
 
-- **Agent**：換另一個 OpenBot agent（換咗之後，該 entry 舊嘅對話 task 連結會清走，下一句會喺新 agent 開新 task）。
-- **Grace period**、**Holding phrase**。
-- **Fallback satellite**（可選）：當你嗰句冇 `satellite_id`、個 device 又冇對應嘅 `assist_satellite` entity 時，背景完成嘅答案會喺呢部 satellite 播報。留空即係冇後備。
+Submitting the form does a real handshake and lists the agents your grant can reach, so a wrong URL or key fails straight away instead of days later:
 
-儲存之後 entry 會自動 reload，新設定即時生效。
+| Result | What you see |
+|---|---|
+| Bad URL, such as plain http on a remote host | *Enter a public HTTPS URL without a query string or fragment.* |
+| Key rejected by OpenBot | *OpenBot rejected the API key or the MCP access grant.* |
+| Network or handshake failure | *Could not connect to OpenBot. Check the MCP URL and your network.* |
 
----
+Pick an agent from the list. If the grant returns no agents, the flow asks for the agent ID by hand, for example `agent-01234567-89ab-cdef-0123-456789abcdef`.
 
-## 4. 用法
+To change the agent, grace period, holding phrase or fallback satellite later, open **Settings → Devices & Services → OpenBot Conversation → Configure**. Saving reloads the entry, so the change applies without a restart.
 
-1. 喺 Assist／Voice Satellite 嘅對話 agent 揀 **OpenBot Conversation** 個 entity（例如 `conversation.openbot_conversation_廚房`）。
-2. 對住 satellite 講：「幫我問下 OpenBot 聽日天氣點」。
-3. 流程：
-   - **快答（grace period 內）**：答案即刻由 Assist 講出。
-   - **慢答（超過 grace period）**：Assist 先講 holding phrase（預設「我睇下，完成後話你知。」），HA 喺背景每 5 秒問 OpenBot 一次 `get_task_result`；OpenBot 做完，答案會用 `assist_satellite.announce` 喺返原本部 satellite 播出。
-   - **背景等幾耐**：由 defer 起最多 1 個鐘；到期仍未完成會播一句「OpenBot 仲未答完，請去 OpenBot 對話入面睇下」。期間你喺 OpenBot app 覆佢，佢會轉 `waiting_for_person`，HA 會播「OpenBot 想問你嘢，請去 OpenBot 對話入面繼續」。
-4. **追問**：同一個 conversation（5 分鐘內）再講一句，會用 `send_task_message` 接住同一個 OpenBot task 繼續傾；超過 5 分鐘（TTL 300 秒）或者 OpenBot 話 `not_found`，就會自動開新 task。
-5. **手動收 task**：開發工具 → Actions → `openbot_conversation.close_task`，揀返個 config entry。呢個 action 會對該 entry 所有進行中嘅 task 呼叫 OpenBot `close_task(taskRef)`，然後清走本機 session（背景輪詢亦會停）。⚠️ 注意：OpenBot 嘅 `close_task` 會停埋成個 task，包括你喺 OpenBot app 入面加嘅訊息。
+### Options
 
-### 可以喺 automation 用
+| Option | Meaning |
+|---|---|
+| Agent | The OpenBot agent that answers your voice requests. |
+| Grace period (seconds) | Wait this long before deferring to the background. 3 to 60. |
+| Holding phrase | Said when an answer takes longer than the grace period. |
+| Fallback satellite | Where late answers are announced when the request carries no satellite. Empty means no fallback, and the late answer stays in OpenBot. |
+
+### Editable connection fields
+
+The MCP URL and API key sit in the config entry itself. To change either, add the integration again with the new values and remove the old entry, which keeps your existing conversations pointing at the old key until you do.
+
+## Usage
+
+Pick the **OpenBot Conversation** entity as the conversation agent for your Assist pipeline, then talk to the satellite as usual. For example, ask *"Ask OpenBot what the weather is tomorrow"*.
+
+What happens next depends on how long OpenBot takes:
+
+- **Fast answer**: it is spoken immediately, with no holding phrase.
+- **Slow answer**: Assist says the holding phrase, Home Assistant asks OpenBot for the result every 5 seconds in the background, and the finished answer is announced on the satellite that heard the question.
+- **Waiting for you**: if OpenBot needs a person, Home Assistant says so and points you to the OpenBot chat. The background wait lasts up to one hour.
+
+Mentioning an entity or a satellite is not needed: the integration reads the satellite from the Assist request and announces back to it.
+
+### Continuing a conversation
+
+Speak again within five minutes and the integration sends the message into the same OpenBot task, so follow-up questions keep their context. After five minutes, or when OpenBot reports the task as gone, a new task starts.
+
+## Services
+
+### `openbot_conversation.close_task`
+
+Stops and closes the OpenBot task behind one config entry and forgets the local task references. Useful when a background answer is still pending and you want it to stop.
 
 ```yaml
-actions:
-  - action: conversation.process
-    data:
-      text: "幫我總結今日新聞"
-      agent_id: conversation.openbot_conversation_kitchen
-    response_variable: reply
-  - action: notify.persistent_notification
-    data:
-      message: "{{ reply.response.speech.plain.speech }}"
+service: openbot_conversation.close_task
+data:
+  entry_id: YOUR_CONFIG_ENTRY_ID
 ```
 
-`conversation.process` 冇 `satellite_id`／`device_id` 參數，所以用呢個 action 嗰陣如果答案要 defer，背景播報會用 options 嘅 **Fallback satellite**；冇設就唔會開背景輪詢（只會講 holding phrase，答案留喺 OpenBot app）。
+This closes the whole task in OpenBot, including messages a person added there, so use it when you do want the task to end.
 
----
+## Automation Example
 
-## 5. 限制（請先睇清楚）
+Announce an OpenBot answer on a speaker at a set time:
 
-- **純問答，唔操控 HA 設備**：冇設 `ConversationEntityFeature.CONTROL`；唔會幫你開燈、鎖門或者改 HA。呢個係 design choice，唔係 bug。
-- **無逐字 streaming**：`supports_streaming = False`，答案要等 OpenBot 完成先一次過講。
-- **每滾動小時 30 條新 task 上限**：撞限會明確講「已達 OpenBot 每小時 30 條訊息上限，請稍後再試」，唔會靜靜哋狂重試。
-- **`wait_for_task` 單次最多 25 秒／HTTP 回覆上限 45 秒**：所以先有 grace period + 背景輪詢；HTTP 45 秒 timeout 當連線失敗，會指數退避重試（最多 3 次）。
-- **遠端經 OpenBot Signal relay**：你部 HA 同 OpenBot 之間唔係點對點，訊息會經 OpenBot 嘅 relay 基礎設施。
-- **Assist pipeline 預設 300 秒**：問一句之後 pipeline 等幾耐由你 HA 自己設定；超過 grace period 嘅答案唔靠 pipeline 等，係背景輪詢完再 announce。
-- **背景輪詢唔會跨 HA 重啟**：重啟之後背景 job 會冇咗（OpenBot 個 task 可能仲跑緊，但答案唔會自動播出）；去 OpenBot app 或者再問一次就得。
-- **每 entry 同時只有一個背景 job**：同一 entry 短時間內有兩句都逾時，新嗰句會取代舊嗰句，只有最新一句嘅答案會自動播報。
-- **唔做自動砍 task／多 agent 切換**：`close_task` 要你手動撳；一個 entry 一個 agent，要多個就加多個 entry。
-- **本機 relay 用 http 只限 loopback**；其餘 URL 一律要 https。
+```yaml
+automation:
+  - alias: "Morning OpenBot summary"
+    trigger:
+      - platform: time
+        at: "07:30:00"
+    action:
+      - service: conversation.process
+        data:
+          agent_id: conversation.openbot_conversation_kitchen
+          text: "Summarise my day in one sentence."
+        response_variable: openbot_reply
+      - service: tts.speak
+        target:
+          entity_id: tts.home_assistant_cloud
+        data:
+          media_player_entity_id: media_player.kitchen_speaker
+          message: "{{ openbot_reply.response.speech.plain.speech }}"
+```
 
----
+Ask OpenBot from an automation and keep the answer in a helper:
 
-## 6. 疑難排解
+```yaml
+automation:
+  - alias: "Ask OpenBot about the train"
+    trigger:
+      - platform: state
+        entity_id: input_button.ask_openbot
+    action:
+      - service: conversation.process
+        data:
+          agent_id: conversation.openbot_conversation_kitchen
+          text: "Is the MTR line I use running normally?"
+        response_variable: openbot_reply
+      - service: input_text.set_value
+        target:
+          entity_id: input_text.openbot_last_answer
+        data:
+          value: "{{ openbot_reply.response.speech.plain.speech }}"
+```
 
-| 症狀 / 錯誤訊息 | 可能原因 | 點處理 |
-|---|---|---|
-| Config flow 話 URL 無效（`invalid_url`） | 唔係 https、有 query／fragment，或者用 http 但唔係 loopback | 用 `https://…/mcp`；本機 relay 用 `http://127.0.0.1:<port>/mcp` 或 `http://localhost:<port>/mcp` |
-| Config flow 話 key 錯（`invalid_auth`） | API key 錯、過期、被 revoke，或者 grant 冇 `access_denied` 以外嘅權限 | 去 OpenBot Settings → MCP access 重新開 grant／換 key，再貼一次 |
-| Config flow 話連唔到（`cannot_connect`） | URL 錯、HA 出唔到街、OpenBot host 休眠／登出（HTTP 503），或者 server 冇按 MCP 握手回應 | 喺 HA 部機試下開到個 URL；之後再試；睇 HA log（唔會印 key） |
-| 問完之後講「OpenBot 連線唔到，請檢查設定」 | 401／403，key 無效或者已 revoke | 重新開 grant、喺 options／重新加 integration 更新 key |
-| 「已達 OpenBot 每小時 30 條訊息上限…」 | 撞到每滾動小時 30 條新 task 上限 | 等下一個滾動小時，或者減少新 task（同一 conversation 5 分鐘內追問唔算新 task） |
-| 「OpenBot 主機而家休眠緊或者登出咗…」 | HTTP 503：OpenBot 部機休眠／登出咗 | 開返 OpenBot，等幾分鐘再試 |
-| 「OpenBot agent 嘅 provider 開唔到，請檢查該 agent」 | OpenBot 個 agent 對應嘅 LLM provider 出事 | 去 OpenBot 檢查嗰個 agent 嘅 provider 設定 |
-| 「OpenBot 冇畀到回覆」 | 答案係空、或者回傳唔係有效 JSON | 睇 HA log；再問一次 |
-| 明明答咗但冇人出聲 | 嗰句 request 冇 `satellite_id`／device 冇對應 satellite，又冇設 fallback satellite | 喺 options 設 **Fallback satellite**；或者經 Voice Satellite 而唔係 `conversation.process` 講 |
-| 講完 holding phrase 之後等好耐都冇播報 | OpenBot task 未做完（最多等 1 個鐘）；或者 OpenBot 要你覆（`waiting_for_person`）；或者其間另一句逾時取代咗個背景 job | 去 OpenBot app 睇下個 task；再問一次 |
-| 追問時自動開咗新 task（冇接住上文） | 超過 5 分鐘 TTL、`taskRef` 喺 OpenBot 過期（`not_found`），或者喺 options 換過 agent | 正常行為；5 分鐘內追問會接住同一個 task |
-| 改完 options 好似冇生效 | options 儲存後 entry 自動 reload，通常即時生效 | 睇 HA log 有冇 reload 失敗；再儲存一次或者重啟 HA |
-| Handshake 失敗（睇 HA log） | URL 路徑唔啱（要係 `/mcp`）、server 唔支援 `2025-11-25`、或者 server 回 HTTP 4xx/5xx | 對返 OpenBot MCP URL；睇 server 端 log。本整合接受有或冇 `Mcp-Session-Id` 回傳 |
+## Troubleshooting
 
-HA log 入面嘅 client 錯誤只會寫 HTTP 狀態或者 tool error code（例如 `not_found`、`provider_unavailable`），唔會寫 API key。
+- **The form says the URL is invalid**: public endpoints need `https://` and no query string or fragment. A local relay must use `127.0.0.1`, `localhost` or `::1` for plain http.
+- **The form says the key is wrong**: the key is rejected or revoked. Create a new MCP access grant in OpenBot and paste the new key.
+- **The form cannot connect**: check that Home Assistant can reach the URL, that the OpenBot host is awake and signed in, and that the path ends in `/mcp`.
+- **"OpenBot could not be reached, check the settings" when you ask**: the key is rejected at request time, usually because it was revoked. Update the key.
+- **"OpenBot is asleep or signed out"**: the OpenBot host is asleep or logged out. Wake it and try again in a few minutes.
+- **"The OpenBot agent's provider is unavailable"**: the language model behind that OpenBot agent is failing. Check the agent in OpenBot.
+- **A holding phrase, then silence**: the task is still running, OpenBot is waiting for a person, or a newer question replaced the background job. Check the task in the OpenBot chat.
+- **The answer is spoken on the wrong speaker**: without a satellite in the request, late answers go to the fallback satellite. Set it in the options if you use `conversation.process` directly.
+- **A follow-up starts a new task instead of continuing**: more than five minutes passed, the task expired in OpenBot, or the agent changed in the options. That is expected.
+- **Options seem ignored**: saving reloads the entry. Check the log if the reload failed, then save again.
 
----
+Enable debug logging for the integration:
 
-## 7. 授權同聲明
+```yaml
+logger:
+  default: info
+  logs:
+    custom_components.openbot_conversation: debug
+```
 
-- 授權：**MIT**（見 `LICENSE`）。
-- **非官方整合**：同 OpenBot 官方無關。MCP 工具行為同限制以官方文件 `openbot-mcp.md`／`openbot-mcp-remote.md` 為準；官方改 protocol 或者 tool 參數，呢個整合可能要跟住更新。
-- 你嘅 API key 只存喺 Home Assistant 嘅 config entry；呢個 repo、README、測試同 log 都唔會包含任何真 key。
+## Limits
+
+- **Questions only**: the entity does not request the control feature, so it never changes your Home Assistant setup.
+- **No word-by-word streaming**: the answer is spoken once it is complete.
+- **30 new tasks per rolling hour**: hitting the limit says so plainly instead of retrying silently.
+- **One hour of background waiting**: after that, Home Assistant says the answer is still pending and points you to the OpenBot chat.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
+
+## Credits
+
+Built for [OpenBot](https://openbot.run), the local-first workspace for a team of AI agents. This is an unofficial integration and is not affiliated with the OpenBot team; the MCP tools and their limits are defined by the official OpenBot documentation.
+
+> **Questions only.** This integration sends your words to an OpenBot MCP agent and speaks the answer back. It does not control Home Assistant devices, and it does not carry any host MCP server or Computer Use.
