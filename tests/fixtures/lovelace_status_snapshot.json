@@ -1,0 +1,7 @@
+{
+  "entity_id": "sensor.openbot_conversation_kitchen_status",
+  "state": "done",
+  "attributes": {
+    "last_reply": "答案"
+  }
+}

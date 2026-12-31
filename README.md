@@ -98,6 +98,18 @@ Mentioning an entity or a satellite is not needed: the integration reads the sat
 
 Speak again within five minutes and the integration sends the message into the same OpenBot task, so follow-up questions keep their context. After five minutes, or when OpenBot reports the task as gone, a new task starts. Without a satellite, each request uses the 300-second polling budget and replies as soon as the answer arrives.
 
+## Compatibility
+
+Tested with Home Assistant 2026.2.3. The integration is compatible with any Assist pipeline that uses a Home Assistant conversation agent, including:
+
+| Client | What the request carries | Fast answer | Slow answer |
+| --- | --- | --- | --- |
+| Home Assistant Voice Preview Edition | `satellite_id` of its `assist_satellite` entity | spoken directly by the device | holding phrase, then the answer is announced on the same device |
+| ESPHome voice assistant | `device_id`, resolved to the `assist_satellite` entity owned by that device | spoken directly by the device | holding phrase, then the answer is announced on the same device |
+| Home Assistant Companion App / web Assist | no satellite | spoken directly in the app | polled inline (up to 300 seconds), then spoken directly in the app |
+
+Other satellites that expose an `assist_satellite` entity behave like the Voice Preview Edition. `conversation.process` callers that do not pass a satellite poll inline; set the optional fallback satellite in the options if you want slow answers announced on a speaker. The matrix is covered by `tests/test_compat_matrix.py`.
+
 ## Services
 
 ### `openbot_conversation.close_task`

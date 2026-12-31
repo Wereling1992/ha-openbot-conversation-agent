@@ -20,10 +20,8 @@ from .const import (
     POLL_BUDGET_SECONDS,
     POLL_INTERVAL,
     SERVICE_ANNOUNCE,
-    SPEECH_AUTH_ERROR,
-    SPEECH_TIMEOUT_ANNOUNCE,
 )
-from .speech import speech_for_error, speech_for_result
+from .speech import speech_for_error, speech_for_result, speech_text, timeout_speech
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -82,12 +80,16 @@ class DeferredPoll:
         budget: float | None = None,
         sleep: Callable[[float], Any] = asyncio.sleep,
         clock: Callable[[], float] | None = None,
+        language: str | None = None,
+        on_result: Callable[[str], Any] | None = None,
     ) -> None:
         """Initialise the job; nothing runs until async_run is scheduled."""
         self._hass = hass
         self._client = client
         self._receipt = receipt
         self._satellite_id = satellite_id
+        self._language = language
+        self._on_result = on_result
         self._pending_wait = pending_wait
         if pending_wait is not None:
             pending_wait.add_done_callback(_consume_exception)
@@ -106,8 +108,10 @@ class DeferredPoll:
                     self._receipt,
                     self._budget,
                 )
-                speech = SPEECH_TIMEOUT_ANNOUNCE
+                speech = timeout_speech(self._language)
             await async_announce(self._hass, self._satellite_id, speech)
+            if self._on_result is not None:
+                self._on_result(speech)
         finally:
             pending = self._pending_wait
             self._pending_wait = None
@@ -125,7 +129,7 @@ class DeferredPoll:
                 _LOGGER.warning("OpenBot wait_for_task failed in background: %s", err)
             else:
                 self._pending_wait = None
-                speech = speech_for_result(result)
+                speech = speech_for_result(result, self._language)
                 if speech is not None:
                     return speech
             self._pending_wait = None
@@ -137,16 +141,16 @@ class DeferredPoll:
             try:
                 result = await self._client.async_get_task_result(self._receipt)
             except MCPAuthError:
-                return SPEECH_AUTH_ERROR
+                return speech_text("auth_error", self._language)
             except MCPToolError as err:
                 if err.code in ("access_denied", "not_found"):
-                    return speech_for_error(err)
+                    return speech_for_error(err, self._language)
                 _LOGGER.warning("OpenBot get_task_result failed: %s", err)
                 continue
             except MCPError as err:
                 _LOGGER.warning("OpenBot get_task_result failed: %s", err)
                 continue
-            speech = speech_for_result(result)
+            speech = speech_for_result(result, self._language)
             if speech is not None:
                 return speech
 

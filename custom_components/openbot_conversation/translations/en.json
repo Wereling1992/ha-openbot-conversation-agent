@@ -19,9 +19,44 @@
           "holding_phrase": "What to say while OpenBot is still working. Leave empty for the built-in phrase."
         }
       },
-      "agent": {
+      "connection": {
+        "title": "Connection checked",
+        "description": "The connection worked. Available agents:\n{available_agents}",
+        "menu_options": {
+          "test_connection": "Test connection",
+          "continue_setup": "Continue"
+        }
+      },
+      "test_connection": {
+        "title": "Test connection",
+        "description": "Connection status: {connection_status}\n\nAvailable agents:\n{available_agents}"
+      },
+      "agent_menu": {
+        "title": "Choose an agent",
+        "description": "Available agents:\n{available_agents}",
+        "menu_options": {
+          "agent_pick": "Choose from list",
+          "agent_search": "Search agents",
+          "agent_manual": "Enter agent ID manually"
+        }
+      },
+      "agent_pick": {
         "title": "Choose an agent",
         "description": "Pick the OpenBot agent that answers your voice requests.",
+        "data": {
+          "agent_id": "Agent"
+        }
+      },
+      "agent_search": {
+        "title": "Search agents",
+        "description": "Type part of the agent name or ID to filter the agent list.",
+        "data": {
+          "agent_search": "Search"
+        }
+      },
+      "agent_search_pick": {
+        "title": "Search results",
+        "description": "{matches_count} matching agent(s). Pick one:\n{available_agents}",
         "data": {
           "agent_id": "Agent"
         }
@@ -38,6 +73,7 @@
       "invalid_url": "Enter a public HTTPS URL without a query string or fragment.",
       "invalid_auth": "OpenBot rejected the API key or the MCP access grant.",
       "cannot_connect": "Could not connect to OpenBot. Check the MCP URL and your network.",
+      "no_agents_match": "No OpenBot agents match that search. Try another name or ID.",
       "unknown": "Unexpected error. Check the Home Assistant log."
     }
   },

@@ -98,6 +98,18 @@ MCP URL 同 API key 存喺 config entry 本身。想換其中一樣，就用新�
 
 五分鐘內再講一句，整合會將訊息送入同一個 OpenBot task，所以追問保得住上文。超過五分鐘，或者 OpenBot 話個 task 已經冇，就會開新 task。無衞星環境下每次對答都會用到 300 秒預算；答案一返到就即回。
 
+## 相容性
+
+已喺 Home Assistant 2026.2.3 測試。整合相容任何用 Home Assistant 對話 agent 嘅 Assist pipeline，包括：
+
+| 用戶端 | 請求帶嘅資料 | 快答 | 慢答 |
+| --- | --- | --- | --- |
+| Home Assistant Voice Preview Edition | 自己 `assist_satellite` entity 嘅 `satellite_id` | 部機直接講出嚟 | 先講 holding phrase，完成後喺同一部機播報答案 |
+| ESPHome 語音助理 | `device_id`，對應返該 device 擁有嘅 `assist_satellite` entity | 部機直接講出嚟 | 先講 holding phrase，完成後喺同一部機播報答案 |
+| Home Assistant Companion App／網頁 Assist | 冇 satellite | App 直接講出嚟 | 即場輪詢（最多 300 秒），完成後 App 直接講出嚟 |
+
+其他有 `assist_satellite` entity 嘅 satellite 行為同 Voice Preview Edition 一樣。冇傳 satellite 嘅 `conversation.process` 呼叫會即場輪詢；想慢答喺喇叭播報，可以喺選項設定 fallback satellite。呢個矩陣由 `tests/test_compat_matrix.py` 覆蓋。
+
 ## 服務
 
 ### `openbot_conversation.close_task`

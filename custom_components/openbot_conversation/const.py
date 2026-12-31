@@ -31,7 +31,7 @@ STORAGE_SAVE_DELAY: Final = 5
 # MCP Streamable HTTP. Header names live here only (PLAN section 9).
 MCP_PROTOCOL_VERSION: Final = "2025-11-25"
 MCP_CLIENT_NAME: Final = "openbot-conversation"
-MCP_CLIENT_VERSION: Final = "0.2.0"
+MCP_CLIENT_VERSION: Final = "0.3.0"
 MCP_ACCEPT: Final = "application/json, text/event-stream"
 HEADER_SESSION_ID: Final = "Mcp-Session-Id"
 HEADER_PROTOCOL_VERSION: Final = "MCP-Protocol-Version"
@@ -67,6 +67,12 @@ FAILED_STATES: Final = frozenset({"interrupted", "cancelled", "failed"})
 SERVICE_CLOSE_TASK: Final = "close_task"
 ATTR_ENTRY_ID: Final = "entry_id"
 
+# Companion status sensor (PLAN section 24, E2)
+STATUS_IDLE: Final = "idle"
+STATUS_WAITING: Final = "waiting"
+STATUS_DONE: Final = "done"
+SENSOR_DONE_RESET_SECONDS: Final = 10
+
 # Error speech (PLAN section 12)
 SPEECH_AUTH_ERROR: Final = "OpenBot 連線唔到，請檢查設定"
 SPEECH_CONNECTION_ERROR: Final = "OpenBot 連線唔到，請檢查設定"
@@ -84,3 +90,5 @@ SPEECH_ACCESS_DENIED: Final = "OpenBot 冇權限做呢個動作，請檢查 MCP 
 SPEECH_UNKNOWN_ERROR: Final = "OpenBot 暫時未能回覆，請稍後再試"
 SPEECH_TIMEOUT_ANNOUNCE: Final = "OpenBot 仲未答完，請去 OpenBot 對話入面睇下"
 SPEECH_NO_SATELLITE_TIMEOUT: Final = SPEECH_TIMEOUT_ANNOUNCE
+# Agent reports busy=true in list_agents (PLAN section 24, E10).
+SPEECH_AGENT_BUSY: Final = "OpenBot 而家忙緊，請遲啲再試"

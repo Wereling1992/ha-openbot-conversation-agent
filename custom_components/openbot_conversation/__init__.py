@@ -23,8 +23,9 @@ from .const import (
     SERVICE_CLOSE_TASK,
 )
 from .session import SessionStore
+from .status import OpenBotStatus
 
-PLATFORMS: list[Platform] = [Platform.CONVERSATION]
+PLATFORMS: list[Platform] = [Platform.CONVERSATION, Platform.SENSOR]
 SERVICE_SCHEMA = vol.Schema({vol.Required(ATTR_ENTRY_ID): cv.string})
 
 
@@ -34,6 +35,7 @@ class OpenBotRuntime:
 
     client: OpenBotMCPClient
     store: SessionStore
+    status: OpenBotStatus
     defer_task: asyncio.Task[None] | None = None
 
 
@@ -45,6 +47,7 @@ async def _async_cancel_deferred(runtime: OpenBotRuntime) -> None:
         task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await task
+        runtime.status.set_idle()
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -53,7 +56,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     client = OpenBotMCPClient(session, entry.data[CONF_MCP_URL], entry.data[CONF_API_KEY])
     store = SessionStore(hass)
     await store.async_load()
-    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = OpenBotRuntime(client=client, store=store)
+    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = OpenBotRuntime(
+        client=client, store=store, status=OpenBotStatus()
+    )
     _async_register_services(hass)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True

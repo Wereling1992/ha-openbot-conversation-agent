@@ -1,0 +1,8 @@
+type: entities
+title: OpenBot
+entities:
+  - entity: sensor.openbot_conversation_kitchen_status
+    name: Status
+  - entity: sensor.openbot_conversation_kitchen_status
+    attribute: last_reply
+    name: Last reply

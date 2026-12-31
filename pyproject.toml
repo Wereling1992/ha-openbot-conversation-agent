@@ -9,3 +9,8 @@ select = ["E", "F", "W", "I", "UP", "B", "SIM"]
 # Fixtures shared between test modules are imported by name and requested as parameters.
 "tests/test_deferred.py" = ["F401", "F811"]
 "tests/test_no_satellite.py" = ["F401", "F811"]
+"tests/test_sensor.py" = ["F401", "F811"]
+"tests/test_speech_i18n.py" = ["F401", "F811"]
+"tests/test_busy.py" = ["F401", "F811"]
+"tests/test_diagnostics.py" = ["F401", "F811"]
+"tests/test_compat_matrix.py" = ["F401", "F811"]
