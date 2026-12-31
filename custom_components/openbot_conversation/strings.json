@@ -87,6 +87,24 @@
           "description": "The OpenBot Conversation config entry whose task should be closed."
         }
       }
+    },
+    "broadcast": {
+      "name": "Broadcast message",
+      "description": "Speak a one-way message on an assist_satellite. The text is provided by the caller and is not sent to OpenBot.",
+      "fields": {
+        "message": {
+          "name": "Message",
+          "description": "Text to speak on the satellite."
+        },
+        "entry_id": {
+          "name": "Config entry",
+          "description": "OpenBot Conversation config entry to broadcast through. Leave empty to try every loaded entry."
+        },
+        "satellite_id": {
+          "name": "Satellite",
+          "description": "Satellite to speak on. Leave empty to use the entry's fallback satellite or the first available assist_satellite."
+        }
+      }
     }
   },
   "options": {

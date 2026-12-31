@@ -98,6 +98,23 @@ Mentioning an entity or a satellite is not needed: the integration reads the sat
 
 Speak again within five minutes and the integration sends the message into the same OpenBot task, so follow-up questions keep their context. After five minutes, or when OpenBot reports the task as gone, a new task starts. Without a satellite, each request uses the 300-second polling budget and replies as soon as the answer arrives.
 
+### Proactive broadcast (`broadcast`)
+
+A routine, automation, script or **Developer Tools → Actions** can make a satellite speak a message you provide:
+
+```yaml
+service: openbot_conversation.broadcast
+data:
+  message: "Dinner is ready"
+  satellite_id: assist_satellite.kitchen   # optional
+  entry_id: YOUR_CONFIG_ENTRY_ID           # optional
+```
+
+- `message` (required): the text to speak. It is spoken as-is and is not sent to OpenBot.
+- `entry_id` (optional): the config entry to broadcast through. Leave it empty to try every loaded entry.
+- `satellite_id` (optional): the satellite to speak on. Leave it empty to use the entry's fallback satellite, or the first available `assist_satellite`.
+- The service is one-way and needs at least one `assist_satellite` entity. With no satellite available the call fails with "No assist_satellite available to broadcast on" instead of staying silent.
+
 ## Compatibility
 
 Tested with Home Assistant 2026.2.3. The integration is compatible with any Assist pipeline that uses a Home Assistant conversation agent, including:
@@ -182,6 +199,7 @@ automation:
 - **A follow-up starts a new task instead of continuing**: more than five minutes passed, the task expired in OpenBot, or the agent changed in the options. That is expected.
 - **Options seem ignored**: saving reloads the entry. Check the log if the reload failed, then save again.
 - **`close_task` answers that OpenBot is busy**: `close_task` is a Home Assistant service, run from **Developer Tools → Actions**, not a command typed into the chat. Typing it as a message starts a new OpenBot task instead, and the reply says *OpenBot is busy right now, please try again later*.
+- **`broadcast` says "No assist_satellite available to broadcast on"**: no `assist_satellite` entity is installed or enabled in Home Assistant. This is separate from slow conversation answers, which poll inline when no satellite is available.
 
 Enable debug logging for the integration:
 
@@ -199,6 +217,7 @@ logger:
 - **30 new tasks per rolling hour**: hitting the limit says so plainly instead of retrying silently.
 - **One hour of background waiting**: after that, Home Assistant says the answer is still pending and points you to the OpenBot chat.
 - **No `assist_satellite` available**: nothing is deferred; Home Assistant polls inline for up to 300 seconds, then says the answer is still pending.
+- **Broadcast needs a satellite**: `broadcast` requires at least one `assist_satellite` entity; the phone app / web Assist environment cannot use it. Slow `conversation.process` answers still poll inline as above.
 
 ## License
 

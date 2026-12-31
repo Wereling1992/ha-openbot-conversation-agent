@@ -31,7 +31,7 @@ STORAGE_SAVE_DELAY: Final = 5
 # MCP Streamable HTTP. Header names live here only (PLAN section 9).
 MCP_PROTOCOL_VERSION: Final = "2025-11-25"
 MCP_CLIENT_NAME: Final = "openbot-conversation"
-MCP_CLIENT_VERSION: Final = "0.3.0"
+MCP_CLIENT_VERSION: Final = "0.4.0"
 MCP_ACCEPT: Final = "application/json, text/event-stream"
 HEADER_SESSION_ID: Final = "Mcp-Session-Id"
 HEADER_PROTOCOL_VERSION: Final = "MCP-Protocol-Version"
@@ -66,6 +66,11 @@ FAILED_STATES: Final = frozenset({"interrupted", "cancelled", "failed"})
 # close_task service
 SERVICE_CLOSE_TASK: Final = "close_task"
 ATTR_ENTRY_ID: Final = "entry_id"
+
+# broadcast service (PLAN section 25, E5)
+SERVICE_BROADCAST: Final = "broadcast"
+ATTR_MESSAGE: Final = "message"
+ATTR_SATELLITE_ID: Final = "satellite_id"
 
 # Companion status sensor (PLAN section 24, E2)
 STATUS_IDLE: Final = "idle"

@@ -13,3 +13,35 @@ close_task:
       selector:
         config_entry:
           integration: openbot_conversation
+
+broadcast:
+  name: Broadcast message
+  description: >-
+    Speak a one-way message on an assist_satellite through an OpenBot
+    Conversation entry. The text is provided by the caller and is not sent to
+    OpenBot. Requires at least one assist_satellite entity.
+  fields:
+    message:
+      name: Message
+      description: Text to speak on the satellite.
+      required: true
+      selector:
+        text:
+    entry_id:
+      name: Config entry
+      description: >-
+        OpenBot Conversation config entry to broadcast through. Leave empty to
+        try every loaded entry.
+      required: false
+      selector:
+        config_entry:
+          integration: openbot_conversation
+    satellite_id:
+      name: Satellite
+      description: >-
+        Satellite to speak on. Leave empty to use the entry's fallback
+        satellite or the first available assist_satellite.
+      required: false
+      selector:
+        entity:
+          domain: assist_satellite
