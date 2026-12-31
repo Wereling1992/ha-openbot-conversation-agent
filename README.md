@@ -76,7 +76,7 @@ To change the agent, grace period, holding phrase or fallback satellite later, o
 | Agent | The OpenBot agent that answers your voice requests. |
 | Grace period (seconds) | Wait this long before deferring to the background. 3 to 60. |
 | Holding phrase | Said when an answer takes longer than the grace period. |
-| Fallback satellite | Where late answers are announced when the request carries no satellite. Empty means no fallback, and the late answer stays in OpenBot. |
+| Fallback satellite | Where late answers are announced when the request carries no satellite. Empty means no fallback; with no satellite available (such as the phone app or web Assist), the request waits until the answer is complete and then replies directly. |
 
 ### Editable connection fields
 
@@ -89,14 +89,14 @@ Pick the **OpenBot Conversation** entity as the conversation agent for your Assi
 What happens next depends on how long OpenBot takes:
 
 - **Fast answer**: it is spoken immediately, with no holding phrase.
-- **Slow answer**: Assist says the holding phrase, Home Assistant asks OpenBot for the result every 5 seconds in the background, and the finished answer is announced on the satellite that heard the question.
+- **Slow answer**: Assist says the holding phrase, Home Assistant asks OpenBot for the result every 5 seconds in the background, and the finished answer is announced on the satellite that heard the question. If the request carries no satellite (for example the phone app or web Assist), nothing is deferred or announced; Home Assistant polls until the answer is complete (up to 300 seconds) and replies with it directly.
 - **Waiting for you**: if OpenBot needs a person, Home Assistant says so and points you to the OpenBot chat. The background wait lasts up to one hour.
 
 Mentioning an entity or a satellite is not needed: the integration reads the satellite from the Assist request and announces back to it.
 
 ### Continuing a conversation
 
-Speak again within five minutes and the integration sends the message into the same OpenBot task, so follow-up questions keep their context. After five minutes, or when OpenBot reports the task as gone, a new task starts.
+Speak again within five minutes and the integration sends the message into the same OpenBot task, so follow-up questions keep their context. After five minutes, or when OpenBot reports the task as gone, a new task starts. Without a satellite, each request uses the 300-second polling budget and replies as soon as the answer arrives.
 
 ## Services
 
@@ -185,6 +185,7 @@ logger:
 - **No word-by-word streaming**: the answer is spoken once it is complete.
 - **30 new tasks per rolling hour**: hitting the limit says so plainly instead of retrying silently.
 - **One hour of background waiting**: after that, Home Assistant says the answer is still pending and points you to the OpenBot chat.
+- **No `assist_satellite` available**: nothing is deferred; Home Assistant polls inline for up to 300 seconds, then says the answer is still pending.
 
 ## License
 

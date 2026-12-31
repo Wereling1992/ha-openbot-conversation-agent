@@ -8,6 +8,7 @@ import pytest
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.openbot_conversation import conversation as conversation_mod
 from custom_components.openbot_conversation.client import (
     MCPAuthError,
     MCPConnectionError,
@@ -359,13 +360,19 @@ async def test_wait_for_task_error_is_spoken_and_session_kept(hass, patched_clie
         ({"state": "failed", "answer": None}, SPEECH_TASK_FAILED),
         ({"state": "interrupted", "answer": None}, SPEECH_TASK_FAILED),
         ({"state": "cancelled", "answer": None}, SPEECH_TASK_FAILED),
-        ({"state": "running", "answer": None}, "等一等"),
-        ({"state": "queued", "answer": None}, "等一等"),
+        # process() carries no satellite: running/queued now poll get_task_result
+        # inline (PLAN section 23) and return its answer ("舊答案") instead of
+        # the holding phrase.
+        ({"state": "running", "answer": None}, "舊答案"),
+        ({"state": "queued", "answer": None}, "舊答案"),
         ({"state": "mystery", "answer": None}, SPEECH_EMPTY_REPLY),
     ],
 )
-async def test_wait_for_task_states(hass, patched_client, wait_result, expected) -> None:
-    """Task states map to answers, holding phrase or explicit failures."""
+async def test_wait_for_task_states(
+    hass, patched_client, wait_result, expected, monkeypatch
+) -> None:
+    """States map to answers or failures; running/queued without a satellite poll inline."""
+    monkeypatch.setattr(conversation_mod, "POLL_INTERVAL", 0.01)
     client = make_client(wait=wait_result)
     await setup_entry(hass, patched_client, client)
 
@@ -373,9 +380,15 @@ async def test_wait_for_task_states(hass, patched_client, wait_result, expected)
     assert speech == expected
 
 
-async def test_default_holding_phrase_when_entry_has_empty_value(hass, patched_client) -> None:
-    """An empty holding phrase falls back to the built-in default."""
-    client = make_client(wait={"state": "running", "answer": None})
+async def test_default_holding_phrase_when_entry_has_empty_value(
+    hass, patched_client, monkeypatch
+) -> None:
+    """No satellite + running: polls inline to the answer, no holding phrase (T9)."""
+    monkeypatch.setattr(conversation_mod, "POLL_INTERVAL", 0.01)
+    client = make_client(
+        wait={"state": "running", "answer": None},
+        result={"state": "completed", "answer": "輪詢答案", "files": []},
+    )
     entry = MockConfigEntry(
         domain=DOMAIN,
         title="Kitchen",
@@ -389,7 +402,9 @@ async def test_default_holding_phrase_when_entry_has_empty_value(hass, patched_c
         await hass.async_block_till_done()
 
     speech, _ = await process(hass, "hi", conversation_id="conv-1")
-    assert speech == DEFAULT_HOLDING_PHRASE
+    assert speech == "輪詢答案"
+    assert speech != DEFAULT_HOLDING_PHRASE
+    client.async_get_task_result.assert_awaited_once_with("rcpt-1")
 
 
 async def test_reply_missing_receipt_is_empty_reply(hass, patched_client) -> None:

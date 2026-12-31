@@ -8,3 +8,4 @@ select = ["E", "F", "W", "I", "UP", "B", "SIM"]
 [tool.ruff.lint.per-file-ignores]
 # Fixtures shared between test modules are imported by name and requested as parameters.
 "tests/test_deferred.py" = ["F401", "F811"]
+"tests/test_no_satellite.py" = ["F401", "F811"]

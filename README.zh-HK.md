@@ -76,7 +76,7 @@ English documentation: [README.md](README.md).
 | Agent | 答你語音請求嘅 OpenBot agent。 |
 | Grace period (seconds) | 等夠呢個秒數就轉背景。3 到 60。 |
 | Holding phrase | 答案超過 grace period 時講嘅一句。 |
-| Fallback satellite | 請求冇帶 satellite 時，遲來嘅答案喺邊部 satellite 播。留空即係冇後備，答案留喺 OpenBot。 |
+| Fallback satellite | 請求冇帶 satellite 時，遲來嘅答案喺邊部 satellite 播。留空即係冇後備；冇衞星可用時（如手機 App／網頁 Assist）會等到答案完成先直接回覆。 |
 
 ### 可改嘅連線欄位
 
@@ -89,14 +89,14 @@ MCP URL 同 API key 存喺 config entry 本身。想換其中一樣，就用新�
 之後發生咩事，視乎 OpenBot 答幾快：
 
 - **快答**：即刻講出嚟，唔會講 holding phrase。
-- **慢答**：Assist 講 holding phrase，Home Assistant 喺背景每 5 秒問一次結果，完成後喺聽到問題嗰部 satellite 播報答案。
+- **慢答**：Assist 講 holding phrase，Home Assistant 喺背景每 5 秒問一次結果，完成後喺聽到問題嗰部 satellite 播報答案。若 request 冇帶 satellite（例如手機 App／網頁 Assist），就唔會 defer／播報，會輪詢到答案完成（最多 300 秒）先直接回覆。
 - **等你回覆**：如果 OpenBot 要人答，Home Assistant 會講明並指你去 OpenBot 對話。背景最多等一個鐘。
 
 唔需要自己提 entity 或者 satellite：整合會由 Assist 請求讀出 satellite，再播返去嗰部。
 
 ### 繼續對話
 
-五分鐘內再講一句，整合會將訊息送入同一個 OpenBot task，所以追問保得住上文。超過五分鐘，或者 OpenBot 話個 task 已經冇，就會開新 task。
+五分鐘內再講一句，整合會將訊息送入同一個 OpenBot task，所以追問保得住上文。超過五分鐘，或者 OpenBot 話個 task 已經冇，就會開新 task。無衞星環境下每次對答都會用到 300 秒預算；答案一返到就即回。
 
 ## 服務
 
@@ -185,6 +185,7 @@ logger:
 - **冇逐字 streaming**：答案要等完成先一次過講。
 - **每滾動小時 30 條新 task**：撞限會直接講明，唔會靜靜哋重試。
 - **背景最多等一個鐘**：過後 Home Assistant 會講答案仲未到，並指你去 OpenBot 對話。
+- **冇 `assist_satellite` 可用時**：唔會 defer，改行 inline 輪詢，最多 300 秒；過後會講答案仲未到。
 
 ## 授權
 

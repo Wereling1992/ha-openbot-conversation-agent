@@ -19,7 +19,7 @@ from homeassistant.helpers.intent import IntentResponse
 
 from . import OpenBotRuntime
 from .announce import DeferredPoll, resolve_satellite_id
-from .client import MCPError, MCPToolError
+from .client import MCPAuthError, MCPError, MCPToolError
 from .const import (
     CONF_AGENT_ID,
     CONF_FALLBACK_SATELLITE,
@@ -29,7 +29,11 @@ from .const import (
     DEFAULT_HOLDING_PHRASE,
     DEFAULT_LANGUAGE,
     DOMAIN,
+    NO_SATELLITE_BUDGET_SECONDS,
+    POLL_INTERVAL,
+    SPEECH_AUTH_ERROR,
     SPEECH_EMPTY_REPLY,
+    SPEECH_NO_SATELLITE_TIMEOUT,
     SPEECH_OUTCOME_UNKNOWN,
     SPEECH_UNKNOWN_ERROR,
     WAIT_FOR_TASK_SECONDS,
@@ -185,13 +189,59 @@ class OpenBotConversationEntity(ConversationEntity):
                 return speech
             _LOGGER.info("OpenBot task still running after wait_for_task; deferring")
 
-        # Grace period elapsed (or wait_for_task returned "still running"):
-        # hand the pending wait to the background job and say the holding phrase.
+        # Grace period elapsed (or wait_for_task returned "still running").
+        satellite_id = resolve_satellite_id(
+            self.hass,
+            user_input.satellite_id if user_input else None,
+            user_input.device_id if user_input else None,
+            self._option(CONF_FALLBACK_SATELLITE) or None,
+        )
+        if satellite_id is None:
+            # No assist_satellite can announce (phone app / web Assist, Amendment A):
+            # do not defer or say a holding phrase; poll inline until the answer is ready.
+            if not done:
+                wait_task.cancel()
+            _LOGGER.info("No assist_satellite available; polling inline for the answer")
+            return await self._async_poll_until_answer(receipt)
+
+        # A satellite exists: hand the pending wait to the background job and say
+        # the holding phrase (original deferred path, unchanged).
         if not self._defer(receipt, user_input, None if done else wait_task):
             if not done:
                 wait_task.cancel()
             return self._holding_phrase()
         return self._holding_phrase()
+
+    async def _async_poll_until_answer(self, receipt: str) -> str:
+        """Poll get_task_result inline when no satellite can announce (Amendment A)."""
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + NO_SATELLITE_BUDGET_SECONDS
+        while True:
+            remaining = deadline - loop.time()
+            if remaining <= 0:
+                _LOGGER.warning("OpenBot task %s not finished after inline budget", receipt)
+                return SPEECH_NO_SATELLITE_TIMEOUT
+            await asyncio.sleep(min(POLL_INTERVAL, remaining))
+            if loop.time() >= deadline:
+                _LOGGER.warning("OpenBot task %s not finished after inline budget", receipt)
+                return SPEECH_NO_SATELLITE_TIMEOUT
+            try:
+                result = await self._runtime.client.async_get_task_result(receipt)
+            except MCPAuthError as err:
+                _LOGGER.warning("OpenBot get_task_result auth failed: %s", err)
+                return SPEECH_AUTH_ERROR
+            except MCPToolError as err:
+                if err.code in ("access_denied", "not_found"):
+                    _LOGGER.warning("OpenBot get_task_result failed: %s", err)
+                    return speech_for_error(err)
+                _LOGGER.warning("OpenBot get_task_result failed while polling: %s", err)
+                continue
+            except MCPError as err:
+                _LOGGER.warning("OpenBot get_task_result failed while polling: %s", err)
+                continue
+            speech = speech_for_result(result)
+            if speech is not None:
+                return speech
 
     def _defer(
         self,

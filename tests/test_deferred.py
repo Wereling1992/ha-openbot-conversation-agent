@@ -15,6 +15,7 @@ from test_announce import announce_calls  # noqa: F401  (pytest fixture)
 from test_conversation import ENTITY_ID, ENTRY_DATA, make_client, patched_client  # noqa: F401
 
 from custom_components.openbot_conversation import announce as announce_mod
+from custom_components.openbot_conversation import conversation as conversation_mod
 from custom_components.openbot_conversation.const import (
     ATTR_ENTRY_ID,
     CONF_AGENT_ID,
@@ -177,19 +178,38 @@ async def test_waiting_for_person_after_grace_is_announced(
     assert announce_calls[0]["message"] == SPEECH_WAITING_FOR_PERSON
 
 
-async def test_no_satellite_skips_defer(hass, patched_client, announce_calls) -> None:
-    """Without any satellite to announce on, no background job is started."""
-    client = make_client(wait=RUNNING)
+async def test_no_satellite_skips_defer(hass, patched_client, announce_calls, monkeypatch) -> None:
+    """No satellite: no background job; the entity polls inline and returns the answer (T1)."""
+    monkeypatch.setattr(conversation_mod, "POLL_INTERVAL", 0.01)
+    client = make_client(wait=RUNNING, result=COMPLETED)
     await setup_entry(hass, patched_client, client, grace=0.02)
     entity = entity_for(hass)
 
     speech, _ = await say(entity, hass)
     await asyncio.sleep(0.05)
 
-    assert speech == "等一等"
+    assert speech == "答案"
     assert hass.data[DOMAIN]["entry-1"].defer_task is None
-    client.async_get_task_result.assert_not_awaited()
+    client.async_get_task_result.assert_awaited_once_with("rcpt-1")
     assert announce_calls == []
+
+
+async def test_default_holding_phrase_with_satellite(
+    hass, patched_client, announce_calls, monkeypatch
+) -> None:
+    """An empty holding phrase still falls back to the default when a satellite defers."""
+    monkeypatch.setattr(announce_mod, "POLL_INTERVAL", 0.01)
+    client = make_client(wait=RUNNING, result=COMPLETED)
+    await setup_entry(
+        hass, patched_client, client, grace=1, options={CONF_HOLDING_PHRASE: ""}
+    )
+    entity = entity_for(hass)
+
+    speech, _ = await say(entity, hass, satellite_id="assist_satellite.kitchen")
+
+    assert speech == DEFAULT_HOLDING_PHRASE
+    await wait_for(lambda: announce_calls)
+    assert announce_calls == [{"entity_id": "assist_satellite.kitchen", "message": "答案"}]
 
 
 async def test_device_id_resolves_satellite_for_announce(
