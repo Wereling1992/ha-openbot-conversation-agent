@@ -181,6 +181,7 @@ automation:
 - **答案喺唔啱嘅喇叭播出**：請求冇帶 satellite 時，遲來嘅答案會去 fallback satellite。如果你直接用 `conversation.process`，記得喺選項設定。
 - **追問開咗新 task 而冇接住上文**：超過五分鐘、task 喺 OpenBot 過期，或者喺選項換過 agent。屬預期行為。
 - **改完選項好似冇效**：儲存會 reload 個 entry。睇 log 有冇 reload 失敗，再儲存一次。
+- **打 `close_task` 之後話 OpenBot 好忙**：`close_task` 係 Home Assistant 服務（service），要喺 **開發者工具 → Actions** 度執行，唔係喺對話入面打嘅指令。喺對話打佢只會開一個新 OpenBot task，回覆會係「OpenBot 而家太多工作進行緊，請遲啲再試」。
 
 為整合開 debug log：
 

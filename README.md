@@ -181,6 +181,7 @@ automation:
 - **The answer is spoken on the wrong speaker**: without a satellite in the request, late answers go to the fallback satellite. Set it in the options if you use `conversation.process` directly.
 - **A follow-up starts a new task instead of continuing**: more than five minutes passed, the task expired in OpenBot, or the agent changed in the options. That is expected.
 - **Options seem ignored**: saving reloads the entry. Check the log if the reload failed, then save again.
+- **`close_task` answers that OpenBot is busy**: `close_task` is a Home Assistant service, run from **Developer Tools → Actions**, not a command typed into the chat. Typing it as a message starts a new OpenBot task instead, and the reply says *OpenBot is busy right now, please try again later*.
 
 Enable debug logging for the integration:
 
