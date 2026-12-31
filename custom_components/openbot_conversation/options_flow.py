@@ -78,9 +78,7 @@ class OpenBotConversationOptionsFlow(config_entries.OptionsFlowWithReload):
                 vol.Optional(
                     CONF_FALLBACK_SATELLITE,
                     description={"suggested_value": current.get(CONF_FALLBACK_SATELLITE) or None},
-                ): vol.Any(
-                    None, "", EntitySelector(EntitySelectorConfig(domain="assist_satellite"))
-                ),
+                ): EntitySelector(EntitySelectorConfig(domain="assist_satellite")),
             }
         )
         return self.async_show_form(step_id="init", data_schema=schema)

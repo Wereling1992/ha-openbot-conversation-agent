@@ -98,23 +98,6 @@ MCP URL 同 API key 存喺 config entry 本身。想換其中一樣，就用新�
 
 五分鐘內再講一句，整合會將訊息送入同一個 OpenBot task，所以追問保得住上文。超過五分鐘，或者 OpenBot 話個 task 已經冇，就會開新 task。無衞星環境下每次對答都會用到 300 秒預算；答案一返到就即回。
 
-### 主動播報（`broadcast`）
-
-routine、自動化、script 或者 **開發者工具 → Actions** 都可以叫衛星講一段你提供嘅文字：
-
-```yaml
-service: openbot_conversation.broadcast
-data:
-  message: "Dinner is ready"
-  satellite_id: assist_satellite.kitchen   # optional
-  entry_id: YOUR_CONFIG_ENTRY_ID           # optional
-```
-
-- `message`（必填）：要講嘅文字，照原樣播出，唔會送去 OpenBot。
-- `entry_id`（可選）：經邊個 config entry 播；留空就逐個已載入 entry 試。
-- `satellite_id`（可選）：喺邊部衛星播；留空就用該 entry 嘅 fallback satellite，或者全 HA 第一個可用嘅 `assist_satellite`。
-- 呢個 service 係單向，而且需要至少一個 `assist_satellite` entity。冇衛星可用時會直接報錯「No assist_satellite available to broadcast on」，唔會靜靜哋當播咗。
-
 ## 相容性
 
 已喺 Home Assistant 2026.2.3 測試。整合相容任何用 Home Assistant 對話 agent 嘅 Assist pipeline，包括：
@@ -199,7 +182,6 @@ automation:
 - **追問開咗新 task 而冇接住上文**：超過五分鐘、task 喺 OpenBot 過期，或者喺選項換過 agent。屬預期行為。
 - **改完選項好似冇效**：儲存會 reload 個 entry。睇 log 有冇 reload 失敗，再儲存一次。
 - **打 `close_task` 之後話 OpenBot 好忙**：`close_task` 係 Home Assistant 服務（service），要喺 **開發者工具 → Actions** 度執行，唔係喺對話入面打嘅指令。喺對話打佢只會開一個新 OpenBot task，回覆會係「OpenBot 而家太多工作進行緊，請遲啲再試」。
-- **`broadcast` 話「No assist_satellite available to broadcast on」**：部 Home Assistant 未裝或者未啟用任何 `assist_satellite` entity。呢個同對話慢答唔同：冇衛星時慢答會改行 inline 輪詢。
 
 為整合開 debug log：
 
@@ -217,7 +199,6 @@ logger:
 - **每滾動小時 30 條新 task**：撞限會直接講明，唔會靜靜哋重試。
 - **背景最多等一個鐘**：過後 Home Assistant 會講答案仲未到，並指你去 OpenBot 對話。
 - **冇 `assist_satellite` 可用時**：唔會 defer，改行 inline 輪詢，最多 300 秒；過後會講答案仲未到。
-- **broadcast 需要衛星**：`broadcast` 至少要有一個 `assist_satellite` entity；手機 App／網頁 Assist 環境用唔到。`conversation.process` 嘅慢答喺呢啲環境仍然照上面 inline 輪詢。
 
 ## 授權
 

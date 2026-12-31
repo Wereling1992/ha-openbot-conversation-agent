@@ -6,7 +6,9 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 import voluptuous as vol
+import voluptuous_serialize
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import config_validation as cv
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from test_conversation import ENTRY_DATA, make_client
@@ -61,6 +63,18 @@ async def open_options(hass, entry, agents=AGENTS):
 
 def _schema_key(schema, name):
     return next(key for key in schema.schema if getattr(key, "schema", key) == name)
+
+
+def _schema_children(node):
+    """Yield every sub-node of a voluptuous schema tree."""
+    if isinstance(node, vol.Schema):
+        for key, value in node.schema.items():
+            yield key
+            yield value
+    elif isinstance(node, (vol.Any, vol.All)):
+        yield from node.validators
+    elif isinstance(node, vol.Marker):
+        yield node.schema
 
 
 async def test_options_form_defaults_and_agent_dropdown(hass) -> None:
@@ -227,7 +241,7 @@ async def test_options_grace_out_of_range_rejected(hass) -> None:
 
 
 async def test_clearing_fallback_satellite_removes_option(hass) -> None:
-    """An empty fallback satellite clears the previously saved value."""
+    """Omitting the fallback satellite clears the previously saved value."""
     entry = await setup_entry(
         hass, make_client(), options={CONF_FALLBACK_SATELLITE: "assist_satellite.hall"}
     )
@@ -246,8 +260,39 @@ async def test_clearing_fallback_satellite_removes_option(hass) -> None:
                 CONF_AGENT_ID: ENTRY_DATA[CONF_AGENT_ID],
                 CONF_GRACE_PERIOD: 10,
                 CONF_HOLDING_PHRASE: DEFAULT_HOLDING_PHRASE,
-                CONF_FALLBACK_SATELLITE: "",
             },
         )
         await hass.async_block_till_done()
     assert CONF_FALLBACK_SATELLITE not in entry.options
+
+
+async def test_options_schema_has_no_none_literal_validator(hass) -> None:
+    """The options schema tree must not contain a None literal validator.
+
+    HA's newer probatio serializer raises "unable to serialize schema: None"
+    on a None literal (the old ``vol.Any(None, ...)`` fallback validator).
+    """
+    entry = await setup_entry(
+        hass, make_client(), options={CONF_FALLBACK_SATELLITE: "assist_satellite.hall"}
+    )
+    result, _ = await open_options(hass, entry)
+    schema = result["data_schema"]
+
+    nodes = list(_schema_children(schema))
+    assert len(nodes) > 0
+    assert all(node is not None for node in nodes)
+    # The fallback field validates an entity id or is omitted (cleared).
+    assert CONF_FALLBACK_SATELLITE not in schema({CONF_AGENT_ID: "agent-1"})
+    with pytest.raises(vol.Invalid):
+        schema({CONF_AGENT_ID: "agent-1", CONF_FALLBACK_SATELLITE: ""})
+    with pytest.raises(vol.Invalid):
+        schema({CONF_AGENT_ID: "agent-1", CONF_FALLBACK_SATELLITE: "light.hall"})
+    assert (
+        schema({CONF_AGENT_ID: "agent-1", CONF_FALLBACK_SATELLITE: "assist_satellite.hall"})[
+            CONF_FALLBACK_SATELLITE
+        ]
+        == "assist_satellite.hall"
+    )
+    # The schema serialises for the UI (with and without a saved fallback).
+    assert voluptuous_serialize.convert(schema, custom_serializer=cv.custom_serializer)
+
