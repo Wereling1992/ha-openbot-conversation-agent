@@ -1,3 +1,5 @@
+<img src="custom_components/openbot_conversation/brand/icon@2x.png" width="128" alt="OpenBot Conversation icon">
+
 # OpenBot Conversation
 
 Home Assistant 自定義整合，將你講嘅嘢送去 OpenBot MCP agent，再將答案講返出嚟，所以你可以經任何 Assist satellite、Assist box 或者手機 app 問 OpenBot。
@@ -21,6 +23,9 @@ English documentation: [README.md](README.md).
 - **耐性可調**：grace period 由 3 到 60 秒，holding phrase 由你自己寫。
 - **純問答設計**：只回答問題，唔會郁你嘅設備，因為 entity 冇 control feature，唔會幫你開燈或者開鎖。
 - **Key 只存本機**：API key 只放喺 config entry，唔會寫入 log。
+- **狀態 sensor**：每個 entry 有個附屬 sensor，報 `idle`、`waiting` 或 `done`，並用屬性擺埋最後一個回覆，dashboard 一眼睇到 OpenBot 而家做緊乜。
+- **診斷資料**：喺 UI 可以下載整合嘅 diagnostics。API key 會遮蔽，MCP URL 入面嘅 userinfo 亦會剝走，所以個檔案可以安全咁交出去。
+- **忙線檢查**：開工之前會問 OpenBot 個 agent 忙唔忙，忙就直接講，唔會靜靜哋排隊。
 
 ## 安裝
 
@@ -97,6 +102,20 @@ MCP URL 同 API key 存喺 config entry 本身。想換其中一樣，就用新�
 ### 繼續對話
 
 五分鐘內再講一句，整合會將訊息送入同一個 OpenBot task，所以追問保得住上文。超過五分鐘，或者 OpenBot 話個 task 已經冇，就會開新 task。無衞星環境下每次對答都會用到 300 秒預算；答案一返到就即回。
+
+### 狀態 sensor
+
+每個 config entry 會建立一個 sensor，例如 `sensor.openbot_conversation_kitchen_status`：
+
+| 狀態 | 意思 |
+|---|---|
+| `idle` | 冇任何工作進行。回覆完同開機時都係呢個狀態。 |
+| `waiting` | 有 task 跑緊，或者 Home Assistant 喺背景輪詢緊答案。 |
+| `done` | 個 task 剛剛完成。十秒後會轉返 `idle`。 |
+
+如果請求失敗（連線錯誤、rate limit、agent 忙），個 sensor 唔會經 `done`，會直接跳返 `idle`，所以只會有真正收到答案嘅回覆先會顯示狀態。
+
+Sensor 仲有個 `last_reply` 屬性，擺住最近一個答案，所以 dashboard card 唔使開 OpenBot 對話都睇到最新訊息。
 
 ## 相容性
 
@@ -182,6 +201,8 @@ automation:
 - **追問開咗新 task 而冇接住上文**：超過五分鐘、task 喺 OpenBot 過期，或者喺選項換過 agent。屬預期行為。
 - **改完選項好似冇效**：儲存會 reload 個 entry。睇 log 有冇 reload 失敗，再儲存一次。
 - **打 `close_task` 之後話 OpenBot 好忙**：`close_task` 係 Home Assistant 服務（service），要喺 **開發者工具 → Actions** 度執行，唔係喺對話入面打嘅指令。喺對話打佢只會開一個新 OpenBot task，回覆會係「OpenBot 而家太多工作進行緊，請遲啲再試」。
+- **問嘢時話「OpenBot 而家忙緊」**：你用嘅 agent 報緊已有工作進行。等手上個 task 做完，或者加多個 config entry 指去另一個 agent。
+- **出咗問題要交資料**：去 **設定 → 裝置與服務 → OpenBot Conversation**，撳右上面三點揀 **下載診斷**。個檔案嘅 API key 會遮蔽，MCP URL 入面嘅 userinfo 亦會剝走。
 
 為整合開 debug log：
 

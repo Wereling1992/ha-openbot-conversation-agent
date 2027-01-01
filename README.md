@@ -1,3 +1,5 @@
+<img src="custom_components/openbot_conversation/brand/icon@2x.png" width="128" alt="OpenBot Conversation icon">
+
 # OpenBot Conversation
 
 A Home Assistant custom integration that sends what you say to an OpenBot MCP agent and speaks the answer back, so you can ask OpenBot a question through any Assist satellite, Assist box or the phone app.
@@ -21,6 +23,9 @@ Documentation is also available in [繁體中文](README.zh-HK.md).
 - **Adjustable patience**: the grace period is 3 to 60 seconds, and the holding phrase is yours to write.
 - **Read-only by design**: it answers questions and never touches your devices, because the entity has no control feature and will not turn on a light or unlock a door.
 - **Key stays local**: the API key lives in the config entry only and is never written to the log.
+- **Status sensor**: each entry gets a companion sensor that reports `idle`, `waiting` or `done` and exposes the last reply as an attribute, so a dashboard can show what OpenBot is doing right now.
+- **Diagnostics**: download the integration diagnostics from the UI. The API key is redacted and any userinfo is stripped from the MCP URL, so the file is safe to share.
+- **Busy check**: before starting work the integration asks OpenBot whether the chosen agent is busy, and says so plainly instead of queueing behind it.
 
 ## Installation
 
@@ -97,6 +102,20 @@ Mentioning an entity or a satellite is not needed: the integration reads the sat
 ### Continuing a conversation
 
 Speak again within five minutes and the integration sends the message into the same OpenBot task, so follow-up questions keep their context. After five minutes, or when OpenBot reports the task as gone, a new task starts. Without a satellite, each request uses the 300-second polling budget and replies as soon as the answer arrives.
+
+### Status sensor
+
+Each config entry creates one sensor, for example `sensor.openbot_conversation_kitchen_status`:
+
+| State | Meaning |
+|---|---|
+| `idle` | Nothing is running. This is the state after a reply and at startup. |
+| `waiting` | A task is running, or Home Assistant is polling for the answer in the background. |
+| `done` | The task just finished. It returns to `idle` after ten seconds. |
+
+A failed request (connection error, rate limit, agent busy) skips `done` and goes straight back to `idle`, so the sensor only shows a state for replies that actually arrived.
+
+The sensor also carries a `last_reply` attribute with the most recent answer, so a dashboard card can show the latest message without opening the OpenBot chat.
 
 ## Compatibility
 
@@ -182,6 +201,8 @@ automation:
 - **A follow-up starts a new task instead of continuing**: more than five minutes passed, the task expired in OpenBot, or the agent changed in the options. That is expected.
 - **Options seem ignored**: saving reloads the entry. Check the log if the reload failed, then save again.
 - **`close_task` answers that OpenBot is busy**: `close_task` is a Home Assistant service, run from **Developer Tools → Actions**, not a command typed into the chat. Typing it as a message starts a new OpenBot task instead, and the reply says *OpenBot is busy right now, please try again later*.
+- **"OpenBot is busy right now" when you ask something**: the chosen agent reports that it is already working. Wait for the current task to finish, or add a second config entry pointing at another agent.
+- **Something failed and you need to share details**: open **Settings → Devices & Services → OpenBot Conversation**, use the three dots and choose **Download diagnostics**. The file has the API key redacted and any userinfo removed from the MCP URL.
 
 Enable debug logging for the integration:
 
